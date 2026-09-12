@@ -1,0 +1,209 @@
+#include "../script_component.hpp"
+/*
+ * Author: Bobby
+ * Finalizes a Contraband contract and cleans its task, actors, crate, and Antistasi Logistics state.
+ *
+ * Arguments:
+ * 0: Contract <HASHMAP>
+ *
+ * Return Value:
+ * None
+ *
+ * Example:
+ * [_contract] call FUNC(cleanup)
+ *
+ * Public: No
+ */
+
+#define LOGISTICS_WAIT_TIMEOUT 15
+#define FAILED_TASK_DELETE_DELAY 1200
+
+if (!isServer || {isRemoteExecuted}) exitWith {};
+params [["_contract", createHashMap, [createHashMap]]];
+
+private _id = _contract getOrDefault ["id", ""];
+private _status = "";
+isNil {
+    private _current = localNamespace getVariable [QGVAR(contract), createHashMap];
+    if (_id == "" || {_id != _current getOrDefault ["id", ""]}) exitWith {};
+    if (_current getOrDefault ["status", ""] == CONTRACT_STATUS_CLEANUP) exitWith {};
+
+    _status = _current getOrDefault ["status", ""];
+    _current set ["status", CONTRACT_STATUS_CLEANUP];
+    _contract = _current;
+};
+if (_status == "") exitWith {};
+
+private _generationFailure = _status == CONTRACT_STATUS_GENERATING;
+private _reason = _contract getOrDefault ["failureReason", "unspecified"];
+private _result = ["FAILED", "SUCCEEDED"] select (_status == CONTRACT_STATUS_SUCCEEDED);
+
+if (_contract getOrDefault ["taskCreated", false]) then {
+    [_id, QUOTE(PREFIX), _result] call A3A_fnc_taskSetState;
+};
+
+private _state = localNamespace getVariable [QGVAR(state), []];
+if (_status == CONTRACT_STATUS_ACTIVE && {_state isEqualType [] && {count _state == 2}}) then {
+    _state set [
+        STATE_REPUTATION_INDEX,
+        0 max ((_state # STATE_REPUTATION_INDEX) - (_contract getOrDefault ["reputationPenalty", 0]))
+    ];
+    localNamespace setVariable [QGVAR(state), _state];
+    [QGVAR(state), +_state] call A3A_fnc_setStatVariable;
+    [] call A3A_fnc_saveLoop;
+};
+
+private _refunded = false;
+if (_generationFailure) then {
+    private _refund = _contract getOrDefault ["cost", 0];
+    if (_refund > 0) then {
+        [0, _refund] call A3A_fnc_resourcesFIA;
+        [] call A3A_fnc_saveLoop;
+        _refunded = true;
+        INFO_3("Refund issued contract=%1 amount=%2 reason=%3",_id,_refund,_reason);
+    };
+};
+
+if (_result == "FAILED") then {
+    private _requester = _contract getOrDefault ["requester", 0];
+    if (_requester > 0) then {
+        private _message = if (_generationFailure) then {
+            if (_refunded) then {
+                format [
+                    LLSTRING(GenerationRefunded),
+                    _contract getOrDefault ["cost", 0],
+                    A3A_faction_civ get "currencySymbol"
+                ]
+            } else {
+                LLSTRING(GenerationFailed)
+            }
+        } else {
+            LLSTRING(ShipmentLost)
+        };
+        [LLSTRING(ProjectName), _message] remoteExecCall ["A3A_fnc_customHint", _requester];
+    };
+};
+
+private _crate = _contract getOrDefault ["crate", objNull];
+private _transport = if (isNull _crate) then {
+    _contract getOrDefault ["transport", objNull]
+} else {
+    attachedTo _crate
+};
+
+private _finishCleanup = {
+    params ["_contract", "_crate", "_transport", "_id", "_generationFailure", "_status", "_result", "_reason"];
+
+    // ponytail: relies on Antistasi Logistics private Cargo/LoadingCargo/A3A_Logistics_Nodes/default_mass state and JIP keys, replace when upstream exposes a supported cargo-cleanup API
+    if (!isNull _transport && {!(_transport isKindOf "CAManBase")}) then {
+        if (
+            isNil "A3A_Logistics_fnc_unload"
+            || {isNil "A3A_Logistics_fnc_toggleLock"}
+            || {isNil "A3A_Logistics_fnc_removeAction"}
+        ) then {
+            WARNING("Antistasi Logistics internals changed; transport cleanup was skipped.");
+        } else {
+            isNil {
+                if (isNull _transport) exitWith {};
+
+                // Native unload can leave this flag set when its object is deleted mid-animation.
+                _transport setVariable ["LoadingCargo", nil, true];
+                private _cargo = +(_transport getVariable ["Cargo", []]);
+                private _index = _cargo findIf {(_x # 0) == _crate};
+                if (!isNull _crate && {_index != -1}) then {
+                    // Native unload handles one item at a time, from the front of this list.
+                    private _entry = _cargo deleteAt _index;
+                    _transport setVariable ["Cargo", [_entry] + _cargo, true];
+                    [_transport, true] call A3A_Logistics_fnc_unload;
+                } else {
+                    // Upstream unload exits early on deleted cargo without freeing its seats/list.
+                    private _nodes = _transport getVariable ["A3A_Logistics_Nodes", []];
+                    private _seats = [];
+                    private _turrets = [];
+                    {
+                        if (!isNull (_x # 0)) then {continue};
+
+                        private _node = _x # 1;
+                        private _slots = if (_node # 0 isEqualType []) then {_node} else {[_node]};
+                        {
+                            private _nodeIndex = _nodes find _x;
+                            _x set [0, 1];
+                            if (_nodeIndex != -1) then {
+                                _nodes set [_nodeIndex, _x];
+                            };
+                            _seats append (_x # 2);
+                            _turrets append (_x # 3);
+                        } forEach _slots;
+                    } forEach _cargo;
+
+                    _cargo = _cargo select {!isNull (_x # 0)};
+                    _transport setVariable ["Cargo", _cargo, true];
+                    _transport setVariable ["A3A_Logistics_Nodes", _nodes, true];
+
+                    private _transportKey = (str _transport splitString ":") joinString "";
+                    [_transport, false, [_seats, _turrets]] remoteExecCall [
+                        "A3A_Logistics_fnc_toggleLock",
+                        0,
+                        format ["A3A_Logistics_toggleLock%1", _transportKey]
+                    ];
+                    if !(_contract getOrDefault ["massRemoved", false]) then {
+                        private _mass = _transport getVariable ["default_mass", getMass _transport];
+                        {_mass = _mass + getMass (_x # 0)} forEach _cargo;
+                        [_transport, _mass] remoteExecCall ["setMass", _transport];
+                    };
+                };
+
+                if (_transport getVariable ["Cargo", []] isEqualTo []) then {
+                    [_transport, "unload"] remoteExecCall ["A3A_Logistics_fnc_removeAction", 0];
+                    remoteExec ["", format ["A3A_Logistics_unload_%1", (str _transport splitString ":") joinString ""]];
+                };
+            };
+        };
+    };
+
+    private _crateKey = _contract getOrDefault ["crateKey", ""];
+    if (_crateKey != "") then {
+        remoteExec ["", format ["A3A_Logistics_load%1", _crateKey]];
+        remoteExec ["", format ["A3A_Logistics_toggleLock%1", _crateKey]];
+    };
+
+    // Deleting an attached crate also ends Antistasi's carry/drop monitor on its owner.
+    if (!isNull _crate) then {
+        deleteVehicle _crate;
+    };
+    {deleteVehicle (_contract getOrDefault [_x, objNull])} forEach ["supplier", "buyer"];
+    deleteGroup (_contract getOrDefault ["group", grpNull]);
+
+    if (_contract getOrDefault ["taskCreated", false]) then {
+        // Antistasi taskDelete is scheduled and owns its internal delay semantics.
+        [_id, QUOTE(PREFIX), [FAILED_TASK_DELETE_DELAY, 0] select _generationFailure] spawn A3A_fnc_taskDelete;
+    } else {
+        [_id, QUOTE(PREFIX), "DELETED"] call A3A_fnc_taskUpdate;
+    };
+
+    localNamespace setVariable [QGVAR(contract), nil];
+    INFO_4("Cleanup completed contract=%1 priorStatus=%2 result=%3 reason=%4",_id,_status,_result,_reason);
+};
+
+private _finishArgs = [_contract, _crate, _transport, _id, _generationFailure, _status, _result, _reason];
+if (!isNull _transport && {_transport getVariable ["LoadingCargo", false]}) then {
+    [
+        {
+            params ["_transport"];
+            isNull _transport || {!(_transport getVariable ["LoadingCargo", false])}
+        },
+        {
+            params ["_transport", "_finishArgs", "_finishCleanup"];
+            _finishArgs call _finishCleanup;
+        },
+        [_transport, _finishArgs, _finishCleanup],
+        LOGISTICS_WAIT_TIMEOUT,
+        {
+            params ["_transport", "_finishArgs", "_finishCleanup"];
+            WARNING_2("Logistics cleanup timed out contract=%1 transport=%2",_finishArgs # 3,_transport);
+            _finishArgs call _finishCleanup;
+        }
+    ] call CBA_fnc_waitUntilAndExecute;
+} else {
+    _finishArgs call _finishCleanup;
+};

@@ -1,0 +1,302 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project name="A3UE Contraband">
+    <Package name="Main">
+        <Key ID="STR_ctb_main_AddedToArsenal">
+            <English>Added %1 x %2 to the faction arsenal for %3%4.</English>
+        </Key>
+        <Key ID="STR_ctb_main_AddonUnavailable">
+            <English>Contraband is unavailable. Check the server RPT.</English>
+        </Key>
+        <Key ID="STR_ctb_main_Amphetamines">
+            <English>Amphetamines</English>
+        </Key>
+        <Key ID="STR_ctb_main_AmphetaminesCrashMessage">
+            <English>The stimulation begins to wear off and exhaustion starts setting in.</English>
+        </Key>
+        <Key ID="STR_ctb_main_AmphetaminesDescription">
+            <English>Sustained combat stimulant with a prolonged crash</English>
+        </Key>
+        <Key ID="STR_ctb_main_AmphetaminesUseMessage">
+            <English>* A steady surge of alertness takes hold; fatigue recedes and your thoughts begin to race.</English>
+        </Key>
+        <Key ID="STR_ctb_main_ArmsDealer">
+            <English>Arms Dealer</English>
+        </Key>
+        <Key ID="STR_ctb_main_ArsenalStateUnavailable">
+            <English>Faction arsenal state is unavailable.</English>
+        </Key>
+        <Key ID="STR_ctb_main_ArsenalUnavailable">
+            <English>Faction arsenal integration is unavailable.</English>
+        </Key>
+        <Key ID="STR_ctb_main_AttemptDelivery">
+            <English>Attempt delivery</English>
+        </Key>
+        <Key ID="STR_ctb_main_BrownBrown">
+            <English>Brown-Brown</English>
+        </Key>
+        <Key ID="STR_ctb_main_BrownBrownCrashMessage">
+            <English>The rush burns out hard, leaving your body shaky and depleted.</English>
+        </Key>
+        <Key ID="STR_ctb_main_BrownBrownDescription">
+            <English>Cheap emergency stimulant with strong short utility and severe drawbacks</English>
+        </Key>
+        <Key ID="STR_ctb_main_BrownBrownUseMessage">
+            <English>* A harsh stimulant rush slams into you; your heart races and your body feels dangerously keyed up.</English>
+        </Key>
+        <Key ID="STR_ctb_main_Buyer">
+            <English>Buyer</English>
+        </Key>
+        <Key ID="STR_ctb_main_CaffeineTablets">
+            <English>Caffeine Tablets</English>
+        </Key>
+        <Key ID="STR_ctb_main_CaffeineTabletsDescription">
+            <English>Weak stimulant with little downside</English>
+        </Key>
+        <Key ID="STR_ctb_main_CaffeineTabletsUseMessage">
+            <English>* You feel more awake and focused, with a faint jitter starting under your skin.</English>
+        </Key>
+        <Key ID="STR_ctb_main_CampaignUpdateBusy">
+            <English>A campaign update is in progress. Try again shortly.</English>
+        </Key>
+        <Key ID="STR_ctb_main_Cannabis">
+            <English>Cannabis</English>
+        </Key>
+        <Key ID="STR_ctb_main_CannabisCrashMessage">
+            <English>The calm begins to fade, leaving you sluggish and unfocused.</English>
+        </Key>
+        <Key ID="STR_ctb_main_CannabisDescription">
+            <English>Low-risk drug with a calming combat effect</English>
+        </Key>
+        <Key ID="STR_ctb_main_CannabisUseMessage">
+            <English>* A warm calm settles over you; tension eases and your reactions feel slightly slowed.</English>
+        </Key>
+        <Key ID="STR_ctb_main_CantUseAnother">
+            <English>You can't use another substance right now.</English>
+        </Key>
+        <Key ID="STR_ctb_main_CantUseNow">
+            <English>You can't use that right now.</English>
+        </Key>
+        <Key ID="STR_ctb_main_Cocaine">
+            <English>Cocaine</English>
+        </Key>
+        <Key ID="STR_ctb_main_CocaineCrashMessage">
+            <English>The rush drops away abruptly, leaving you drained and restless.</English>
+        </Key>
+        <Key ID="STR_ctb_main_CocaineDescription">
+            <English>High-value stimulant with a short aggressive boost</English>
+        </Key>
+        <Key ID="STR_ctb_main_CocaineUseMessage">
+            <English>* A sharp rush of energy and confidence hits you; your heart pounds and your senses feel intensely alert.</English>
+        </Key>
+        <Key ID="STR_ctb_main_CommodityUnavailable">
+            <English>Commodity unavailable.</English>
+        </Key>
+        <Key ID="STR_ctb_main_ContactsAlreadyEstablished">
+            <English>Contraband contacts are already established.</English>
+        </Key>
+        <Key ID="STR_ctb_main_DeliveryRequirements">
+            <English>Unload and drop the original shipment within 10 meters of the buyer, then speak to the buyer on foot.</English>
+        </Key>
+        <Key ID="STR_ctb_main_DeliverySucceeded">
+            <English>%1 shipment sold: %2%5.&lt;br/&gt;Revolution: +%3%5.&lt;br/&gt;Personal cut: +%4%5.&lt;br/&gt;Reputation: +%6.</English>
+        </Key>
+        <Key ID="STR_ctb_main_DontHaveSubstance">
+            <English>You don't have that substance.</English>
+        </Key>
+        <Key ID="STR_ctb_main_EstablishContacts">
+            <English>Establish contraband contacts</English>
+        </Key>
+        <Key ID="STR_ctb_main_FactionNeeds">
+            <English>The faction needs %1%2.</English>
+        </Key>
+        <Key ID="STR_ctb_main_FactionSupply">
+            <English>Faction supply</English>
+        </Key>
+        <Key ID="STR_ctb_main_FundedShipment">
+            <English>Petros has funded the %1 shipment for %2%3. Get it to the buyer intact; the sale will finance the resistance. Estimated resale: %4-%5%3.</English>
+        </Key>
+        <Key ID="STR_ctb_main_GenerationFailed">
+            <English>Shipment couldn't be generated. No active contract remains.</English>
+        </Key>
+        <Key ID="STR_ctb_main_GenerationRefunded">
+            <English>Shipment couldn't be generated. The faction was refunded %1%2.</English>
+        </Key>
+        <Key ID="STR_ctb_main_Hashish">
+            <English>Hashish</English>
+        </Key>
+        <Key ID="STR_ctb_main_HashishCrashMessage">
+            <English>The heavy calm wears off and fatigue starts to settle in.</English>
+        </Key>
+        <Key ID="STR_ctb_main_HashishDescription">
+            <English>Concentrated drug that steadies the user but slows endurance</English>
+        </Key>
+        <Key ID="STR_ctb_main_HashishUseMessage">
+            <English>* A heavier calm rolls in; your body loosens and time seems to drag.</English>
+        </Key>
+        <Key ID="STR_ctb_main_Heroin">
+            <English>Heroin</English>
+        </Key>
+        <Key ID="STR_ctb_main_HeroinCrashMessage">
+            <English>The euphoria fades into a heavy, draining comedown.</English>
+        </Key>
+        <Key ID="STR_ctb_main_HeroinDescription">
+            <English>High-value heavy pain-masking drug with substantial impairment</English>
+        </Key>
+        <Key ID="STR_ctb_main_HeroinUseMessage">
+            <English>* A powerful wave of warmth and euphoria washes over you as pain and tension fade.</English>
+        </Key>
+        <Key ID="STR_ctb_main_InvalidArsenalCategory">
+            <English>This item has no valid arsenal category.</English>
+        </Key>
+        <Key ID="STR_ctb_main_InvalidSavedState">
+            <English>Invalid saved Contraband state. The addon is disabled; check the server RPT.</English>
+        </Key>
+        <Key ID="STR_ctb_main_InvalidShipmentTier">
+            <English>Shipment unavailable: invalid internal shipment tier.</English>
+        </Key>
+        <Key ID="STR_ctb_main_ItemConsumeFailed">
+            <English>The item couldn't be consumed.</English>
+        </Key>
+        <Key ID="STR_ctb_main_Khat">
+            <English>Khat</English>
+        </Key>
+        <Key ID="STR_ctb_main_KhatCrashMessage">
+            <English>The stimulation fades and tiredness starts catching up with you.</English>
+        </Key>
+        <Key ID="STR_ctb_main_KhatDescription">
+            <English>Accessible stimulant focused on endurance</English>
+        </Key>
+        <Key ID="STR_ctb_main_KhatUseMessage">
+            <English>* A dry, restless alertness builds; you feel energized and more talkative.</English>
+        </Key>
+        <Key ID="STR_ctb_main_Methamphetamine">
+            <English>Methamphetamine</English>
+        </Key>
+        <Key ID="STR_ctb_main_MethamphetamineCrashMessage">
+            <English>The intense stimulation collapses into a harsh, exhausting crash.</English>
+        </Key>
+        <Key ID="STR_ctb_main_MethamphetamineDescription">
+            <English>Powerful long stimulant with a severe crash and adverse-effect risk</English>
+        </Key>
+        <Key ID="STR_ctb_main_MethamphetamineUseMessage">
+            <English>* An intense stimulant rush hits you; your pulse surges and you feel wired and restless.</English>
+        </Key>
+        <Key ID="STR_ctb_main_MissionMenuButton">
+            <English>CONTRABAND</English>
+        </Key>
+        <Key ID="STR_ctb_main_Morphine">
+            <English>Morphine</English>
+        </Key>
+        <Key ID="STR_ctb_main_MorphineCrashMessage">
+            <English>The warmth recedes, leaving you sluggish as the effect wears off.</English>
+        </Key>
+        <Key ID="STR_ctb_main_MorphineDescription">
+            <English>Strong pain-masking drug with mobility and stamina penalties</English>
+        </Key>
+        <Key ID="STR_ctb_main_MorphineUseMessage">
+            <English>* Warmth spreads through you as pain recedes and your body grows heavy.</English>
+        </Key>
+        <Key ID="STR_ctb_main_MoveShipment">
+            <English>Move shipment</English>
+        </Key>
+        <Key ID="STR_ctb_main_Narcotics">
+            <English>Narcotics</English>
+        </Key>
+        <Key ID="STR_ctb_main_NetworkEstablished">
+            <English>Contraband network established.</English>
+        </Key>
+        <Key ID="STR_ctb_main_NetworkStatus">
+            <English>Network status</English>
+        </Key>
+        <Key ID="STR_ctb_main_Opium">
+            <English>Opium</English>
+        </Key>
+        <Key ID="STR_ctb_main_OpiumCrashMessage">
+            <English>The haze begins to lift, leaving you tired and heavy.</English>
+        </Key>
+        <Key ID="STR_ctb_main_OpiumDescription">
+            <English>Long-lasting pain and stress masking with significant endurance impairment</English>
+        </Key>
+        <Key ID="STR_ctb_main_OpiumUseMessage">
+            <English>* A slow, dreamy warmth settles in as pain dulls and your limbs grow heavy.</English>
+        </Key>
+        <Key ID="STR_ctb_main_ProjectName">
+            <English>A3UE Contraband</English>
+        </Key>
+        <Key ID="STR_ctb_main_RequiresReputation">
+            <English>%1 requires %2 Contraband reputation.</English>
+        </Key>
+        <Key ID="STR_ctb_main_ShipmentAlreadyActive">
+            <English>A shipment is already active or being cleaned up.</English>
+        </Key>
+        <Key ID="STR_ctb_main_ShipmentLost">
+            <English>Shipment lost.</English>
+        </Key>
+        <Key ID="STR_ctb_main_ShipmentNeeds">
+            <English>Shipment unavailable: the faction needs %1%2.</English>
+        </Key>
+        <Key ID="STR_ctb_main_ShipmentNoLongerAvailable">
+            <English>This shipment is no longer available for delivery.</English>
+        </Key>
+        <Key ID="STR_ctb_main_SmugglingContract">
+            <English>Smuggling contract</English>
+        </Key>
+        <Key ID="STR_ctb_main_StatusContract">
+            <English>Contraband Network&lt;br/&gt;Status: Active&lt;br/&gt;Reputation: %1&lt;br/&gt;Commodity: %2&lt;br/&gt;Contract state: %3&lt;br/&gt;Investment: %4%5&lt;br/&gt;Estimated payout: %6-%7%5</English>
+        </Key>
+        <Key ID="STR_ctb_main_StatusNoContract">
+            <English>Contraband Network&lt;br/&gt;Status: Active&lt;br/&gt;Reputation: %1&lt;br/&gt;Current Contract: None</English>
+        </Key>
+        <Key ID="STR_ctb_main_Substances">
+            <English>Substances</English>
+        </Key>
+        <Key ID="STR_ctb_main_Supplier">
+            <English>Supplier</English>
+        </Key>
+        <Key ID="STR_ctb_main_TaskDelivery">
+            <English>We've arranged a buyer. Deliver the shipment intact, unload and drop it within 10 meters, then select Attempt delivery. Sale value: %1%2 and %3 reputation. Time limit: 90 minutes.</English>
+        </Key>
+        <Key ID="STR_ctb_main_TaskInitial">
+            <English>We need funds. Collect the sealed crate from the supplier and move it to the buyer. Unload and drop it within 10 meters, then select Attempt delivery at the buyer. Sale value: %1%2 and %3 reputation. Time limit: 90 minutes. An unfinished shipment is cancelled on restart.</English>
+        </Key>
+        <Key ID="STR_ctb_main_TaskTitle">
+            <English>%1 contraband shipment</English>
+        </Key>
+        <Key ID="STR_ctb_main_TierLarge">
+            <English>Large</English>
+        </Key>
+        <Key ID="STR_ctb_main_TierSmall">
+            <English>Small</English>
+        </Key>
+        <Key ID="STR_ctb_main_TierStandard">
+            <English>Standard</English>
+        </Key>
+        <Key ID="STR_ctb_main_Tramadol">
+            <English>Tramadol</English>
+        </Key>
+        <Key ID="STR_ctb_main_TramadolCrashMessage">
+            <English>The dulling effect fades and your body starts feeling heavy again.</English>
+        </Key>
+        <Key ID="STR_ctb_main_TramadolDescription">
+            <English>Moderate pain-masking drug with a lighter mobility penalty</English>
+        </Key>
+        <Key ID="STR_ctb_main_TramadolUseMessage">
+            <English>* The edge comes off the pain, leaving you mildly drowsy and detached.</English>
+        </Key>
+        <Key ID="STR_ctb_main_TreasuryBusy">
+            <English>The treasury is busy. Try again shortly.</English>
+        </Key>
+        <Key ID="STR_ctb_main_TreasuryBusyDelivery">
+            <English>The treasury is busy. Try delivery again shortly.</English>
+        </Key>
+        <Key ID="STR_ctb_main_Unknown">
+            <English>Unknown</English>
+        </Key>
+        <Key ID="STR_ctb_main_UnlimitedConsumable">
+            <English>This consumable is already unlimited; the purchase was rejected.</English>
+        </Key>
+        <Key ID="STR_ctb_main_Use">
+            <English>Use %1</English>
+        </Key>
+    </Package>
+</Project>

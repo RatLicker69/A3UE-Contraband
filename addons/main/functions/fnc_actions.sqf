@@ -1,0 +1,174 @@
+#include "../script_component.hpp"
+/*
+ * Author: Bobby
+ * Builds Contraband command menus and installs object actions dispatched by the server.
+ *
+ * Arguments:
+ * 0: Action target <OBJECT>
+ * 1: Action kind <STRING> (default: "dealer")
+ * 2: Contract identifier <STRING> (default: "")
+ *
+ * Return Value:
+ * None
+ *
+ * Example:
+ * [player, "commander"] call FUNC(actions)
+ *
+ * Public: Yes
+ */
+
+#define COMMANDER_DISTANCE 8
+#define ACTION_DISTANCE 4
+#define ACTION_PRIORITY 1
+
+if (!hasInterface || {isRemoteExecuted && {remoteExecutedOwner != SERVER_OWNER_ID}}) exitWith {};
+
+params [
+    ["_object", objNull, [objNull]],
+    ["_kind", "dealer", [""]],
+    ["_id", "", [""]]
+];
+
+if (isNull _object) exitWith {};
+
+// Build the same menus once, including if Petros opens before the client-init callback.
+if (_kind == "commander" && {isNil QGVAR(commanderMenu)}) then {
+    private _commodities = ["", "commodities"] call FUNC(config);
+    private _order = ["", "order"] call FUNC(config);
+
+    {
+        _x params ["_operation", "_displayName", "_menuName"];
+        private _labels = _order apply {
+            private _commodity = _commodities get _x;
+            private _suffix = [
+                "",
+                format [" x%1", _commodity get "factionPackQuantity"]
+            ] select (_operation == "faction");
+            private _price = _commodity get (
+                ["smugglingBuyPrice", "factionPackPrice"] select (_operation == "faction")
+            );
+            format ["%1%2 - %3", _commodity get "displayName", _suffix, _price]
+        };
+        private _expression = format [
+            "['%1',player,'%%1'] remoteExecCall ['%2',%3]",
+            _operation,
+            QFUNC(request),
+            SERVER_OWNER_ID
+        ];
+        [_displayName, _menuName, [_order, _labels], "", _expression] call BIS_fnc_createMenu;
+    } forEach [
+        ["smuggling", LLSTRING(SmugglingContract), QGVAR(smugglingMenu)],
+        ["faction", LLSTRING(FactionSupply), QGVAR(factionMenu)]
+    ];
+
+    private _requestFunction = QFUNC(request);
+    private _enabledVariable = QGVAR(enabled);
+    GVAR(commanderMenu) = [
+        [LLSTRING(ProjectName), true],
+        [
+            LLSTRING(EstablishContacts),
+            [2],
+            "",
+            -5,
+            [
+                [
+                    "expression",
+                    format ["['establish',player,''] remoteExecCall ['%1',%2]", _requestFunction, SERVER_OWNER_ID]
+                ]
+            ],
+            "1",
+            format ["!(missionNamespace getVariable ['%1',false])", _enabledVariable]
+        ],
+        [
+            LLSTRING(SmugglingContract),
+            [3],
+            format ["#USER:%1_0", QGVAR(smugglingMenu)],
+            -5,
+            [],
+            "1",
+            format ["missionNamespace getVariable ['%1',false]", _enabledVariable]
+        ],
+        [
+            LLSTRING(FactionSupply),
+            [4],
+            format ["#USER:%1_0", QGVAR(factionMenu)],
+            -5,
+            [],
+            "1",
+            format ["missionNamespace getVariable ['%1',false]", _enabledVariable]
+        ],
+        [
+            LLSTRING(NetworkStatus),
+            [5],
+            "",
+            -5,
+            [
+                [
+                    "expression",
+                    format ["['status',player,''] remoteExecCall ['%1',%2]", _requestFunction, SERVER_OWNER_ID]
+                ]
+            ],
+            "1",
+            format ["missionNamespace getVariable ['%1',false]", _enabledVariable]
+        ]
+    ];
+};
+
+if (_kind == "commander") exitWith {
+    if (_object != player || {!(missionNamespace getVariable ["serverInitDone", false])}) exitWith {};
+    if (
+        !alive player
+        || {lifeState player == "INCAPACITATED"}
+        || {player getVariable ["incapacitated", false]}
+        || {player getVariable ["ACE_isUnconscious", false]}
+        || {side group player != teamPlayer}
+        || {player getVariable ["owner", player] != player}
+        || {!isNull objectParent player}
+        || {!([player] call A3A_fnc_isMember || {player == theBoss})}
+        || {isNull petros}
+        || {!alive petros}
+        || {leader group petros != petros}
+        || {player distance petros > COMMANDER_DISTANCE}
+    ) exitWith {};
+
+    closeDialog 0;
+    showCommandingMenu format ["#USER:%1", QGVAR(commanderMenu)];
+};
+
+{
+    _object removeAction _x;
+} forEach (_object getVariable [QGVAR(actions), []]);
+
+private _actions = [];
+switch (_kind) do {
+    case "buyer": {
+        _actions pushBack (_object addAction [
+            LLSTRING(AttemptDelivery),
+            {
+                ["deliver", _this # 1, _this # 3] remoteExecCall [QFUNC(request), SERVER_OWNER_ID];
+            },
+            _id,
+            ACTION_PRIORITY,
+            true,
+            true,
+            "",
+            "alive _target && {alive _this} && {side group _this == teamPlayer}",
+            ACTION_DISTANCE
+        ]);
+    };
+    case "crate": {
+        _actions pushBack (_object addAction [
+            LLSTRING(MoveShipment),
+            A3A_fnc_carryItem,
+            nil,
+            ACTION_PRIORITY,
+            true,
+            true,
+            "",
+            "alive _target && {vehicle _this == _this} && {isNull attachedTo _target} && {isNull ropeAttachedTo _target} && {!(call A3A_fnc_isCarrying)}",
+            ACTION_DISTANCE
+        ]);
+    };
+};
+
+_object setVariable [QGVAR(actions), _actions];

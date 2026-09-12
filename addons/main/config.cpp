@@ -1,0 +1,10 @@
+#include "script_component.hpp"
+
+#include "CfgPatches.hpp"
+#include "CfgWeapons.hpp"
+#include "CfgContraband.hpp"
+#include "A3U.hpp"
+#include "CfgHALsAddons.hpp"
+#include "CfgMissionMenu.hpp"
+#include "CfgEventHandlers.hpp"
+#include "CfgRemoteExec.hpp"

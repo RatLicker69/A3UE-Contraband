@@ -1,0 +1,16 @@
+name = "A3UE Contraband"
+author = "Bobby"
+prefix = "ctb"
+mainprefix = "x"
+
+[version]
+major = 0
+minor = 1
+patch = 0
+git_hash = 0
+
+[properties]
+author = "Bobby"
+
+[signing]
+authority = "Bobby"

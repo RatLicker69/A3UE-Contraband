@@ -1,0 +1,214 @@
+// Run locally from an Antistasi Ultimate test mission after normal initialization.
+// Non-destructive: this checks wiring/state only and doesn't buy, spawn or deliver anything.
+private _failures = [];
+private _check = {
+    params ["_name", "_ok"];
+    diag_log format ["[ctb][TEST] %1 %2", ["FAIL", "PASS"] select _ok, _name];
+    if (!_ok) then { _failures pushBack _name };
+};
+
+["Antistasi mission detected", isClass (missionConfigFile >> "A3A")] call _check;
+{
+    [format ["function %1 exists", _x], !(isNil _x)] call _check;
+} forEach [
+    "ctb_fnc_actions",
+    "ctb_fnc_applyDrugEffect",
+    "ctb_fnc_buildConfig",
+    "ctb_fnc_cleanup",
+    "ctb_fnc_config",
+    "ctb_fnc_findShipmentRoute",
+    "ctb_fnc_handleTradeRequest",
+    "ctb_fnc_init",
+    "ctb_fnc_missionMenu",
+    "ctb_fnc_monitorShipment",
+    "ctb_fnc_processDrugEffect",
+    "ctb_fnc_request",
+    "ctb_fnc_shipment",
+    "ctb_fnc_storeInit",
+    "ctb_fnc_useDrug"
+];
+
+private _requestCfg = configFile >> "CfgRemoteExec" >> "Functions" >> "ctb_fnc_request";
+private _actionsCfg = configFile >> "CfgRemoteExec" >> "Functions" >> "ctb_fnc_actions";
+private _useCfg = configFile >> "CfgRemoteExec" >> "Functions" >> "ctb_fnc_useDrug";
+[
+    "request remoteExec server-only/non-JIP",
+    getNumber (_requestCfg >> "allowedTargets") == 2 && {getNumber (_requestCfg >> "jip") == 0}
+] call _check;
+[
+    "actions remoteExec JIP-enabled",
+    getNumber (_actionsCfg >> "allowedTargets") == 0 && {getNumber (_actionsCfg >> "jip") == 1}
+] call _check;
+[
+    "use effect remoteExec client-only/non-JIP",
+    getNumber (_useCfg >> "allowedTargets") == 1 && {getNumber (_useCfg >> "jip") == 0}
+] call _check;
+
+// Check packaged wiring without consuming an item or starting an effect.
+private _initSource = preprocessFileLineNumbers "\x\ctb\addons\main\functions\fnc_init.sqf";
+private _useSource = preprocessFileLineNumbers "\x\ctb\addons\main\functions\fnc_useDrug.sqf";
+private _requestSource = preprocessFileLineNumbers "\x\ctb\addons\main\functions\fnc_request.sqf";
+_initSource = (toLower _initSource splitString toString [9, 10, 13, 32]) joinString "";
+_useSource = (toLower _useSource splitString toString [9, 10, 13, 32]) joinString "";
+_requestSource = (toLower _requestSource splitString toString [9, 10, 13, 32]) joinString "";
+[
+    "success callback sends commodity and empty message to requesting client",
+    _requestSource find '[_id,""]remoteexeccall["ctb_fnc_usedrug",_sender]' != -1
+] call _check;
+[
+    "rejection callback sends empty commodity and message to requesting client",
+    _requestSource find '["",_this]remoteexeccall["ctb_fnc_usedrug",_sender]' != -1
+] call _check;
+[
+    "ACE use sends player and commodity directly to server request",
+    _initSource find '["use",_player,_params#0]remoteexeccall["ctb_fnc_request",2]' != -1
+    && {_initSource find "callctb_fnc_usedrug" == -1}
+] call _check;
+[
+    "use callback rejects local, JIP and non-server execution",
+    _useSource find 'if(!hasinterface||{!isremoteexecuted}||{isremoteexecutedjip})exitwith{};' != -1
+    && {_useSource find 'if(remoteexecutedowner!=2)exitwith{};' != -1}
+] call _check;
+[
+    "use callback never sends a request",
+    _useSource find "ctb_fnc_request" == -1
+] call _check;
+[
+    "substance errors use normal system chat",
+    _useSource find 'if(_message!="")exitwith{systemchat_message;};' != -1
+] call _check;
+[
+    "substance effects omit the leading marker and use normal system chat",
+    _useSource find 'if(_usemessageselect[0,2]=="*")then{_usemessage=_usemessageselect[2];};' != -1
+    && {_useSource find 'if(_usemessage!="")then{systemchat_usemessage;};' != -1}
+] call _check;
+[
+    "substance notifications have no mod prefix, custom colors or overlay",
+    _useSource find "str_ctb_main_projectname" == -1
+    && {_useSource find "a3uecontraband" == -1}
+    && {_useSource find "customchat" == -1}
+    && {_useSource find "bis_fnc_displaycolorget" == -1}
+    && {_useSource find "bis_fnc_colorrgbatohtml" == -1}
+    && {_useSource find "ace_common_fnc_displaytextstructured" == -1}
+    && {(_initSource + _requestSource + _useSource) find "ctb_drugchatchannel" == -1}
+] call _check;
+
+private _commodities = ["", "commodities"] call ctb_fnc_config;
+private _order = ["", "order"] call ctb_fnc_config;
+["12 commodities configured", count _commodities == 12] call _check;
+["12 unique menu entries configured", count _order == 12 && {count (_order arrayIntersect _order) == 12}] call _check;
+["config cache created", !isNil {localNamespace getVariable "ctb_configCache"}] call _check;
+
+{
+    _x params ["_id", "_effectDuration", "_crashDuration"];
+    private _commodity = _commodities get _id;
+    [
+        format ["%1 effect/crash durations", _id],
+        _commodity get "effectDuration" == _effectDuration
+        && {_commodity get "crashDuration" == _crashDuration}
+    ] call _check;
+    private _message = _commodity getOrDefault ["crashMessage", ""];
+    [
+        format ["%1 crash message matches crash availability", _id],
+        if (_crashDuration == 0) then {
+            !("crashMessage" in _commodity)
+        } else {
+            _message != "" && {_message select [0, 1] != "*"}
+            && {_message find "A3UE Contraband:" == -1}
+        }
+    ] call _check;
+} forEach [
+    ["caffeine_tablets", 360, 0],
+    ["cannabis", 480, 60],
+    ["hashish", 600, 75],
+    ["khat", 480, 90],
+    ["cocaine", 360, 90],
+    ["amphetamines", 720, 120],
+    ["methamphetamine", 900, 180],
+    ["brown_brown", 300, 120],
+    ["tramadol", 600, 60],
+    ["morphine", 720, 90],
+    ["opium", 900, 120],
+    ["heroin", 720, 150]
+];
+
+private _processSource = preprocessFileLineNumbers "\x\ctb\addons\main\functions\fnc_processDrugEffect.sqf";
+_processSource = (toLower _processSource splitString toString [9, 10, 13, 32]) joinString "";
+private _crashChat = _processSource find "systemchat";
+[
+    "crash transition contains the only plain system chat notification",
+    _processSource find (
+        '_contextset["phase","crash"];'
+        + 'private_crashmessage=_commoditygetordefault["crashmessage",""];'
+        + 'if(_crashmessage!="")then{systemchat_crashmessage;};'
+        + '_contextset["endtime",time+_crashduration];'
+    ) != -1
+    && {_crashChat != -1 && {(_processSource select [_crashChat + 1]) find "systemchat" == -1}}
+    && {_processSource find "remoteexec" == -1}
+] call _check;
+
+private _store = configFile >> "CfgHALsAddons" >> "cfgHALsStore";
+private _category = _store >> "categories" >> "ctb_substances";
+private _storeItems = "true" configClasses _category;
+["native Arms Dealer category has 12 consumables", count _storeItems == 12] call _check;
+[
+    "native Arms Dealer store includes Contraband category",
+    "ctb_substances" in getArray (_store >> "stores" >> "ctb_stock" >> "categories")
+] call _check;
+[
+    "HALs store lifecycle extension registered",
+    isClass (configFile >> "Extended_DisplayLoad_EventHandlers" >> "RscDisplayStore")
+] call _check;
+["ACE interaction dependency loaded", isClass (configFile >> "CfgPatches" >> "ace_interact_menu")] call _check;
+[
+    "inventory display use hook absent",
+    !isClass (configFile >> "Extended_DisplayLoad_EventHandlers" >> "RscDisplayInventory")
+] call _check;
+{
+    private _commodity = _commodities get _x;
+    private _item = _commodity get "itemClass";
+    [
+        format ["%1 Arms Dealer price preserved", _item],
+        getNumber (_category >> _item >> "price") == (_commodity get "personalPrice")
+    ] call _check;
+    [
+        format ["%1 Arms Dealer stock is effectively unlimited", _item],
+        getNumber (_category >> _item >> "stock") == 999999
+    ] call _check;
+} forEach _order;
+private _soundRoot = "x\ctb\addons\main\data\sound\";
+["inhale positional sound packaged", fileExists format ["%1inhale.ogg", _soundRoot]] call _check;
+["snort positional sound packaged", fileExists format ["%1snort.ogg", _soundRoot]] call _check;
+[
+    "missionMenu hook registered",
+    (getText (configFile >> "missionMenu" >> "onLoad")) find "ctb_fnc_missionMenu" != -1
+] call _check;
+
+if (isServer && {missionNamespace getVariable ["serverInitDone", false]}) then {
+    private _state = localNamespace getVariable ["ctb_state", []];
+    [
+        "server ctb_state has [enabled,reputation] shape",
+        _state isEqualType []
+        && {count _state == 2}
+        && {_state # 0 isEqualType true}
+        && {_state # 1 isEqualType 0}
+    ] call _check;
+    private _contract = localNamespace getVariable ["ctb_contract", createHashMap];
+    if (count _contract > 0) then {
+        [
+            "active contract has known lifecycle state",
+            (_contract getOrDefault ["status", ""]) in ["GENERATING", "ACTIVE", "SUCCEEDED", "CLEANUP"]
+        ] call _check;
+        ["active contract id is ctb-prefixed", (_contract getOrDefault ["id", ""]) find "ctb_" == 0] call _check;
+    };
+};
+
+if (hasInterface && {!isNull player}) then {
+    ["client player is local", local player] call _check;
+    if (!isNil "ace_common_fnc_addSwayFactor") then {
+        ["ACE sway source registered", localNamespace getVariable ["ctb_aceSwayRegistered", false]] call _check;
+    };
+};
+
+diag_log format ["[ctb][TEST] COMPLETE failures=%1", count _failures];
+_failures
