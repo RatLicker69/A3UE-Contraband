@@ -21,7 +21,6 @@
 #define PETROS_DISTANCE 8
 #define BUYER_DISTANCE 5
 #define CRATE_DELIVERY_DISTANCE 10
-#define MAX_REPUTATION 100
 #define PERSONAL_PROFIT_SHARE 0.30
 
 if (!isServer || {!isRemoteExecuted} || {isRemoteExecutedJIP}) exitWith {};
@@ -153,11 +152,6 @@ isNil {
         private _factionPayout = _payout - _personalPayout;
         [0, _factionPayout] call A3A_fnc_resourcesFIA;
         [_personalPayout, _player, true] call A3A_fnc_addMoneyPlayer;
-        _state set [
-            STATE_REPUTATION_INDEX,
-            MAX_REPUTATION min ((_state # STATE_REPUTATION_INDEX) + (_contract get "reputationReward"))
-        ];
-        call _saveState;
         private _contractId = _contract get "id";
         private _commodityId = _contract get "commodityId";
         private _reputationReward = _contract get "reputationReward";
@@ -226,7 +220,7 @@ isNil {
             LLSTRING(CampaignUpdateBusy) call _reply;
         };
 
-        _state = [true, 0];
+        _state = [true, 0, 0];
         call _saveState;
         missionNamespace setVariable [QGVAR(enabled), true, true];
         INFO("Network established.");
@@ -235,19 +229,29 @@ isNil {
     if !(_state # STATE_ENABLED_INDEX) exitWith {};
 
     if (_operation == "status") exitWith {
+        private _heatBands = [
+            LLSTRING(HeatCold),
+            LLSTRING(HeatWarm),
+            LLSTRING(HeatHot),
+            LLSTRING(HeatCritical)
+        ];
+        private _heatBand = _heatBands # ((floor ((_state # STATE_HEAT_INDEX) / 25)) min 3);
         private _contract = localNamespace getVariable [QGVAR(contract), createHashMap];
         if (count _contract == 0) exitWith {
-            format [LLSTRING(StatusNoContract), _state # STATE_REPUTATION_INDEX] call _reply;
+            format [LLSTRING(StatusNoContract), _state # STATE_REPUTATION_INDEX, _heatBand] call _reply;
         };
+        private _riskBands = [LLSTRING(RiskLow), LLSTRING(RiskModerate), LLSTRING(RiskHigh), LLSTRING(RiskExtreme)];
+        private _riskBand = _riskBands # ((floor ((_contract getOrDefault ["finalRisk", 0]) / 25)) min 3);
         format [
             LLSTRING(StatusContract),
             _state # STATE_REPUTATION_INDEX,
+            _heatBand,
             _contract getOrDefault ["commodityName", LLSTRING(Unknown)],
             _contract getOrDefault ["status", LLSTRING(Unknown)],
             _contract getOrDefault ["cost", 0],
             A3A_faction_civ get "currencySymbol",
-            _contract getOrDefault ["payoutMin", 0],
-            _contract getOrDefault ["payoutMax", 0]
+            _contract getOrDefault ["payout", 0],
+            _riskBand
         ] call _reply;
     };
 

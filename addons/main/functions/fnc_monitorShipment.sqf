@@ -54,24 +54,26 @@ if !(_contract getOrDefault ["taskAdvanced", false]) then {
     };
 };
 
-private _failureReason = "";
+private _failure = [];
 if (serverTime >= _contract getOrDefault ["deadline", 0]) then {
-    _failureReason = "shipment timed out";
+    _failure = [FAILURE_TYPE_TIMEOUT, "shipment timed out"];
 } else {
     if (isNull _crate || {!alive _crate}) then {
-        _failureReason = "shipment crate lost";
+        _failure = [FAILURE_TYPE_CARGO_LOST, "shipment crate lost"];
     } else {
         if (isNull _buyer || {!alive _buyer}) then {
-            _failureReason = "buyer lost";
+            _failure = [FAILURE_TYPE_BUYER_LOST, "buyer lost"];
         } else {
             if (!(_contract getOrDefault ["taskAdvanced", false]) && {isNull _supplier || {!alive _supplier}}) then {
-                _failureReason = "supplier lost before pickup";
+                _failure = [FAILURE_TYPE_SUPPLIER_LOST, "supplier lost before pickup"];
             };
         };
     };
 };
 
-if (_failureReason != "") exitWith {
+if (_failure isNotEqualTo []) exitWith {
+    _failure params ["_failureType", "_failureReason"];
+    _contract set ["failureType", _failureType];
     _contract set ["failureReason", _failureReason];
     WARNING_2("ACTIVE shipment failed contract=%1 reason=%2",_id,_failureReason);
     [_contract] call FUNC(cleanup);

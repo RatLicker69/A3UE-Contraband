@@ -113,7 +113,7 @@
             <English>Faction supply</English>
         </Key>
         <Key ID="STR_ctb_main_FundedShipment">
-            <English>Petros has funded the %1 shipment for %2%3. Get it to the buyer intact; the sale will finance the resistance. Estimated resale: %4-%5%3.</English>
+            <English>Petros has funded the %1 shipment for %2%3. Get it to the buyer intact; the sale will finance the resistance. Sale value: %4%3.</English>
         </Key>
         <Key ID="STR_ctb_main_GenerationFailed">
             <English>Shipment couldn't be generated. No active contract remains.</English>
@@ -132,6 +132,18 @@
         </Key>
         <Key ID="STR_ctb_main_HashishUseMessage">
             <English>* A heavier calm rolls in; your body loosens and time seems to drag.</English>
+        </Key>
+        <Key ID="STR_ctb_main_HeatCold">
+            <English>COLD</English>
+        </Key>
+        <Key ID="STR_ctb_main_HeatCritical">
+            <English>CRITICAL</English>
+        </Key>
+        <Key ID="STR_ctb_main_HeatHot">
+            <English>HOT</English>
+        </Key>
+        <Key ID="STR_ctb_main_HeatWarm">
+            <English>WARM</English>
         </Key>
         <Key ID="STR_ctb_main_Heroin">
             <English>Heroin</English>
@@ -226,6 +238,21 @@
         <Key ID="STR_ctb_main_RequiresReputation">
             <English>%1 requires %2 Contraband reputation.</English>
         </Key>
+        <Key ID="STR_ctb_main_RiskExtreme">
+            <English>EXTREME</English>
+        </Key>
+        <Key ID="STR_ctb_main_RiskHigh">
+            <English>HIGH</English>
+        </Key>
+        <Key ID="STR_ctb_main_RiskLow">
+            <English>LOW</English>
+        </Key>
+        <Key ID="STR_ctb_main_RiskModerate">
+            <English>MODERATE</English>
+        </Key>
+        <Key ID="STR_ctb_main_RouteUnavailable">
+            <English>No suitable smuggling route is available. The faction wasn't charged.</English>
+        </Key>
         <Key ID="STR_ctb_main_ShipmentAlreadyActive">
             <English>A shipment is already active or being cleaned up.</English>
         </Key>
@@ -242,10 +269,10 @@
             <English>Smuggling contract</English>
         </Key>
         <Key ID="STR_ctb_main_StatusContract">
-            <English>Contraband Network&lt;br/&gt;Status: Active&lt;br/&gt;Reputation: %1&lt;br/&gt;Commodity: %2&lt;br/&gt;Contract state: %3&lt;br/&gt;Investment: %4%5&lt;br/&gt;Estimated payout: %6-%7%5</English>
+            <English>Contraband Network&lt;br/&gt;Status: Active&lt;br/&gt;Reputation: %1&lt;br/&gt;Heat: %2&lt;br/&gt;Commodity: %3&lt;br/&gt;Contract state: %4&lt;br/&gt;Investment: %5%6&lt;br/&gt;Sale value: %7%6&lt;br/&gt;Route risk: %8</English>
         </Key>
         <Key ID="STR_ctb_main_StatusNoContract">
-            <English>Contraband Network&lt;br/&gt;Status: Active&lt;br/&gt;Reputation: %1&lt;br/&gt;Current Contract: None</English>
+            <English>Contraband Network&lt;br/&gt;Status: Active&lt;br/&gt;Reputation: %1&lt;br/&gt;Heat: %2&lt;br/&gt;Current Contract: None</English>
         </Key>
         <Key ID="STR_ctb_main_Substances">
             <English>Substances</English>

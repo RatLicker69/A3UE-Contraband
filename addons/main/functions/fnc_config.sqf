@@ -1,7 +1,7 @@
 #include "../script_component.hpp"
 /*
  * Author: Bobby
- * Returns Contraband economy, effect, commodity, and order configuration.
+ * Returns Contraband economy, heat, effect, commodity, and order configuration.
  *
  * Arguments:
  * 0: Entry key <STRING> (default: "")
@@ -36,6 +36,9 @@ switch (toLowerANSI _section) do {
     };
     case "effects": {
         _cache get "effects"
+    };
+    case "heat": {
+        _cache get "heat"
     };
     case "order": {
         _cache get "order"

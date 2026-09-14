@@ -17,6 +17,7 @@
 
 #define LOGISTICS_WAIT_TIMEOUT 15
 #define FAILED_TASK_DELETE_DELAY 1200
+#define MAX_REPUTATION 100
 
 if (!isServer || {isRemoteExecuted}) exitWith {};
 params [["_contract", createHashMap, [createHashMap]]];
@@ -43,10 +44,50 @@ if (_contract getOrDefault ["taskCreated", false]) then {
 };
 
 private _state = localNamespace getVariable [QGVAR(state), []];
-if (_status == CONTRACT_STATUS_ACTIVE && {_state isEqualType [] && {count _state == 2}}) then {
+if (
+    _status in [CONTRACT_STATUS_ACTIVE, CONTRACT_STATUS_SUCCEEDED]
+    && {_state isEqualType []}
+    && {count _state == STATE_FIELD_COUNT}
+) then {
+    private _heatConfig = ["", "heat"] call FUNC(config);
+    private _tierIndex = ["small", "standard", "large"] find (_contract getOrDefault ["tier", ""]);
+    private _heatValues = if (_status == CONTRACT_STATUS_SUCCEEDED) then {
+        _state set [
+            STATE_REPUTATION_INDEX,
+            MAX_REPUTATION min ((_state # STATE_REPUTATION_INDEX) + (_contract getOrDefault ["reputationReward", 0]))
+        ];
+        [
+            _heatConfig get "successSmall",
+            _heatConfig get "successStandard",
+            _heatConfig get "successLarge"
+        ]
+    } else {
+        _state set [
+            STATE_REPUTATION_INDEX,
+            0 max ((_state # STATE_REPUTATION_INDEX) - (_contract getOrDefault ["reputationPenalty", 0]))
+        ];
+        [
+            _heatConfig get "failureSmall",
+            _heatConfig get "failureStandard",
+            _heatConfig get "failureLarge"
+        ]
+    };
+
+    private _heatDelta = 0;
+    if (_tierIndex != -1) then {
+        _heatDelta = _heatValues # _tierIndex;
+    };
+    if (_status == CONTRACT_STATUS_ACTIVE) then {
+        _heatDelta = _heatDelta + (switch (_contract getOrDefault ["failureType", ""]) do {
+            case FAILURE_TYPE_SUPPLIER_LOST: {_heatConfig get "supplierLostBonus"};
+            case FAILURE_TYPE_BUYER_LOST: {_heatConfig get "buyerLostBonus"};
+            case FAILURE_TYPE_CARGO_LOST: {_heatConfig get "cargoLostBonus"};
+            default {0};
+        });
+    };
     _state set [
-        STATE_REPUTATION_INDEX,
-        0 max ((_state # STATE_REPUTATION_INDEX) - (_contract getOrDefault ["reputationPenalty", 0]))
+        STATE_HEAT_INDEX,
+        (_heatConfig get "maximum") min ((_state # STATE_HEAT_INDEX) + _heatDelta)
     ];
     localNamespace setVariable [QGVAR(state), _state];
     [QGVAR(state), +_state] call A3A_fnc_setStatVariable;

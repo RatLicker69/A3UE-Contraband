@@ -44,6 +44,16 @@ while {diag_tickTime < _deadline} do {
                 "[ctb][TEST] %1 supplier task destination",
                 ["FAIL", "PASS"] select ((_id call BIS_fnc_taskDestination) distance2D _supplier < 2)
             ];
+            diag_log format ["[ctb][TEST] %1 route snapshot", ["FAIL", "PASS"] select (
+                count (_contract getOrDefault ["supplierPosition", []]) >= 2
+                && {count (_contract getOrDefault ["buyerPosition", []]) >= 2}
+                && {_contract getOrDefault ["baseRouteRisk", -1] >= 0}
+                && {_contract getOrDefault ["baseRouteRisk", -1] <= 100}
+                && {_contract getOrDefault ["finalRisk", -1] >= 0}
+                && {_contract getOrDefault ["finalRisk", -1] <= 100}
+                && {_contract getOrDefault ["heatAtCreation", -1] >= 0}
+                && {_contract getOrDefault ["heatAtCreation", -1] <= 100}
+            )];
         };
         _previous = _status;
         if (_status == "" && {_id != ""}) exitWith {};

@@ -8,7 +8,7 @@
  * 1: Headquarters position <ARRAY>
  *
  * Return Value:
- * Supplier position, buyer position, and occupied-site markers; empty on failure <ARRAY>
+ * Supplier position, buyer position, occupied-site markers, base risk, and final risk; empty on failure <ARRAY>
  *
  * Example:
  * [_contract, getPosWorld mapX] call FUNC(findShipmentRoute)
@@ -27,6 +27,9 @@
 #define SAFE_POSITION_GRADIENT 0.25
 #define ROAD_SEARCH_RADIUS 200
 #define MAX_ANCHORS 20
+#define MAX_CANDIDATES 6
+#define ENEMY_EXPOSURE_NEAR 500
+#define ENEMY_EXPOSURE_FAR 3500
 
 params [
     ["_contract", createHashMap, [createHashMap]],
@@ -53,6 +56,7 @@ private _occupiedSites = (
     + factories + resourcesX + milAdministrationsX
 ) select {
     sidesX getVariable [_x, sideUnknown] in [Occupants, Invaders]
+    && {markerPos _x isNotEqualTo [0, 0, 0]}
 };
 private _outsideOccupiedSites = {
     params ["_position"];
@@ -61,10 +65,17 @@ private _outsideOccupiedSites = {
     } == -1
 };
 private _contractId = _contract getOrDefault ["id", ""];
+private _tierKey = _contract getOrDefault ["tier", "small"];
+private _heatConfig = ["", "heat"] call FUNC(config);
+private _maximumHeat = _heatConfig get "maximum";
+private _heat = 0 max ((_contract getOrDefault ["heat", 0]) min _maximumHeat);
+private _heatRatio = _heat / _maximumHeat;
 INFO_3("Candidates contract=%1 anchors=%2 towns=%3",_contractId,count _anchors,count _towns);
 
-private _positions = [];
+private _candidates = [];
 {
+    if (count _candidates >= MAX_CANDIDATES) exitWith {};
+
     private _origin = markerPos _x;
     private _radius = [_x] call A3A_fnc_sizeMarker;
     private _supplierPosition = [
@@ -111,11 +122,68 @@ private _positions = [];
     private _roadAccessible = _pair findIf {
         (_x nearRoads ROAD_SEARCH_RADIUS) findIf {roadsConnectedTo _x isNotEqualTo []} == -1
     } == -1;
-    if (_positions isEqualTo [] || _roadAccessible) then {
-        _positions = _pair;
+
+    private _routeDistance = _supplierPosition distance2D _buyerPosition;
+    private _distanceRisk = linearConversion [
+        MINIMUM_ROUTE_DISTANCE,
+        MINIMUM_ROUTE_DISTANCE + (distanceMission max 3000),
+        _routeDistance,
+        10,
+        35,
+        true
+    ];
+    private _tierRisk = switch (_tierKey) do {
+        case "standard": {12};
+        case "large": {20};
+        default {5};
     };
-    if (_roadAccessible) exitWith {};
+
+    private _enemyRisk = 0;
+    if (_occupiedSites isNotEqualTo []) then {
+        private _direction = _buyerPosition vectorDiff _supplierPosition;
+        private _samples = [
+            _supplierPosition,
+            _supplierPosition vectorAdd (_direction vectorMultiply 0.5),
+            _buyerPosition
+        ];
+        private _nearestEnemy = 1e10;
+        {
+            private _sitePosition = markerPos _x;
+            {
+                _nearestEnemy = _nearestEnemy min (_x distance2D _sitePosition);
+            } forEach _samples;
+        } forEach _occupiedSites;
+        _enemyRisk = linearConversion [
+            ENEMY_EXPOSURE_NEAR,
+            ENEMY_EXPOSURE_FAR,
+            _nearestEnemy,
+            30,
+            0,
+            true
+        ];
+    };
+
+    private _baseRisk = round ((_distanceRisk + _enemyRisk + _tierRisk + ([15, 0] select _roadAccessible)) min 100);
+    private _heatPressure = _heatRatio * (_heatConfig get "maximumRoutePressure");
+    private _finalRisk = round ((_baseRisk + _heatPressure) min 100);
+    _candidates pushBack [_supplierPosition, _buyerPosition, _baseRisk, _finalRisk];
 } forEach ((_anchors call BIS_fnc_arrayShuffle) select [0, MAX_ANCHORS]);
 
-if (_positions isEqualTo []) exitWith {[]};
-_positions + [_occupiedSites]
+if (_candidates isEqualTo []) exitWith {[]};
+
+private _selected = selectRandom _candidates;
+if (count _candidates > 1 && {_heatRatio < 0.34 || _heatRatio > 0.66}) then {
+    private _choices = (_candidates call BIS_fnc_arrayShuffle) select [0, 2];
+    _selected = _choices # 0;
+    private _alternative = _choices # 1;
+    if (_heatRatio < 0.34 && {_alternative # 3 < _selected # 3}) then {
+        _selected = _alternative;
+    };
+    if (_heatRatio > 0.66 && {_alternative # 3 > _selected # 3}) then {
+        _selected = _alternative;
+    };
+};
+
+_selected params ["_supplierPosition", "_buyerPosition", "_baseRisk", "_finalRisk"];
+INFO_4("Route selected contract=%1 candidates=%2 baseRisk=%3 finalRisk=%4",_contractId,count _candidates,_baseRisk,_finalRisk);
+[_supplierPosition, _buyerPosition, _occupiedSites, _baseRisk, _finalRisk]

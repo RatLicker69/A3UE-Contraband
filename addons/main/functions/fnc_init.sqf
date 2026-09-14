@@ -29,19 +29,20 @@ if (isServer) then {
                 A3A_saveTarget = [A3A_saveData get "serverID", A3A_saveData get "gameID", worldName];
             };
 
+            private _defaultState = [false, 0, 0];
             private _state = if (A3A_saveData get "startType" == "new") then {
-                [false, 0]
+                +_defaultState
             } else {
                 [QGVAR(state)] call A3A_fnc_returnSavedStat
             };
             A3A_saveTarget = _target;
 
             if (isNil "_state") then {
-                _state = [false, 0];
+                _state = +_defaultState;
             };
             if !(
                 _state isEqualType []
-                && {count _state == 2}
+                && {count _state in [LEGACY_STATE_FIELD_COUNT, STATE_FIELD_COUNT]}
                 && {_state # STATE_ENABLED_INDEX isEqualType true}
                 && {
                     _state # STATE_REPUTATION_INDEX isEqualType 0
@@ -51,16 +52,33 @@ if (isServer) then {
                     && {_state # STATE_REPUTATION_INDEX == floor (_state # STATE_REPUTATION_INDEX)}
                 }
                 && {_state # STATE_ENABLED_INDEX || {_state # STATE_REPUTATION_INDEX == 0}}
+                && {
+                    count _state == LEGACY_STATE_FIELD_COUNT
+                    || {
+                        _state # STATE_HEAT_INDEX isEqualType 0
+                        && {finite (_state # STATE_HEAT_INDEX)}
+                        && {_state # STATE_HEAT_INDEX >= 0}
+                        && {_state # STATE_HEAT_INDEX <= 100}
+                        && {_state # STATE_HEAT_INDEX == floor (_state # STATE_HEAT_INDEX)}
+                    }
+                }
             ) exitWith {
                 ERROR("Invalid saved Contraband state; addon disabled and saved value preserved.");
                 missionNamespace setVariable [QGVAR(error), LLSTRING(InvalidSavedState), true];
                 missionNamespace setVariable [QGVAR(enabled), false, true];
             };
 
+            if (count _state == LEGACY_STATE_FIELD_COUNT) then {
+                _state pushBack 0;
+            };
+
             localNamespace setVariable [QGVAR(state), +_state];
             // Stage copied progression in the destination campaign without touching its source.
             [QGVAR(state), +_state] call A3A_fnc_setStatVariable;
             missionNamespace setVariable [QGVAR(enabled), _state # STATE_ENABLED_INDEX, true];
+
+            private _heat = ["", "heat"] call FUNC(config);
+            [FUNC(decayHeat), [], _heat get "decayInterval"] call CBA_fnc_waitAndExecute;
         };
     }] call A3A_fnc_onServerInitDone;
 };

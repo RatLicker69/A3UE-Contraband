@@ -64,6 +64,33 @@ def required_addons(addon: Path) -> set[str]:
     return set(re.findall(r'"([^"]+)"', match.group("body"))) if match else set()
 
 
+def cpp_class_body(source: str, name: str) -> str:
+    match = re.search(rf"\bclass\s+{re.escape(name)}\s*\{{", source)
+    if not match:
+        return ""
+    depth = 1
+    for index in range(match.end(), len(source)):
+        if source[index] == "{":
+            depth += 1
+        elif source[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return source[match.end():index]
+    return ""
+
+
+def config_numbers(source: str) -> dict[str, float]:
+    return {
+        name: float(value)
+        for name, value in re.findall(r"\b([A-Za-z][A-Za-z0-9]*)\s*=\s*(-?\d+(?:\.\d+)?)\s*;", source)
+    }
+
+
+def config_text(source: str, name: str) -> str:
+    match = re.search(rf'\b{re.escape(name)}\s*=\s*"([^"]*)"\s*;', source)
+    return match.group(1) if match else ""
+
+
 for relative in sorted(REQUIRED_REPO_FILES):
     check((ROOT / relative).is_file(), f"missing repository file: {relative}")
 
@@ -316,6 +343,73 @@ ADDON = ROOT / "addons/main"
 check(read(ADDON / "$PBOPREFIX$").strip() == r"x\ctb\addons\main", "Contraband PBO prefix changed")
 check((ROOT / "tests/runtime/smoke.sqf").is_file(), "missing runtime smoke test")
 check((ROOT / "tests/runtime/watch_contract.sqf").is_file(), "missing shipment lifecycle watcher")
+
+contraband_config = read(ADDON / "CfgContraband.hpp")
+heat = config_numbers(cpp_class_body(contraband_config, "Heat"))
+required_heat = {
+    "maximum", "successSmall", "successStandard", "successLarge",
+    "failureSmall", "failureStandard", "failureLarge", "supplierLostBonus",
+    "buyerLostBonus", "cargoLostBonus", "decayAmount", "decayInterval",
+    "maximumRoutePressure", "maximumRoutePremium", "maximumHeatPremium",
+}
+check(required_heat <= heat.keys(), f"Heat config is missing: {sorted(required_heat - heat.keys())}")
+if required_heat <= heat.keys():
+    check(heat["maximum"] == 100, "Heat maximum must be 100")
+    check(0 < heat["decayAmount"] <= heat["maximum"], "Heat decay amount is invalid")
+    check(heat["decayInterval"] > 0, "Heat decay interval must be positive")
+    check(0 <= heat["maximumRoutePressure"] <= heat["maximum"], "Heat route pressure is invalid")
+    check(0 <= heat["maximumRoutePremium"] <= 1, "route payout premium is invalid")
+    check(0 <= heat["maximumHeatPremium"] <= 1, "direct heat payout premium is invalid")
+    check(
+        heat["maximumRoutePressure"] / heat["maximum"] > heat["maximumHeatPremium"],
+        "maximum Heat route pressure must exceed its direct payout premium",
+    )
+    success = [heat[f"success{tier}"] for tier in ("Small", "Standard", "Large")]
+    failure = [heat[f"failure{tier}"] for tier in ("Small", "Standard", "Large")]
+    integer_heat_keys = {
+        "maximum", "successSmall", "successStandard", "successLarge",
+        "failureSmall", "failureStandard", "failureLarge", "supplierLostBonus",
+        "buyerLostBonus", "cargoLostBonus", "decayAmount", "decayInterval",
+        "maximumRoutePressure",
+    }
+    check(all(heat[key].is_integer() for key in integer_heat_keys), "Heat point values must be integers")
+    check(success[0] < success[1] < success[2], "success Heat must increase by tier")
+    check(failure[0] < failure[1] < failure[2], "failure Heat must increase by tier")
+    check(all(failed > succeeded for failed, succeeded in zip(failure, success)),
+          "failure Heat must exceed success Heat for every tier")
+    check(all(0 <= heat[key] <= heat["maximum"] for key in (
+        "supplierLostBonus", "buyerLostBonus", "cargoLostBonus"
+    )), "Heat failure bonuses are invalid")
+
+tiers_body = cpp_class_body(contraband_config, "Tiers")
+effects_body = cpp_class_body(contraband_config, "Effects")
+commodities_body = cpp_class_body(contraband_config, "Commodities")
+tier_ids = re.findall(r"\bclass\s+([A-Za-z][A-Za-z0-9_]*)\s*\{", tiers_body)
+effect_ids = re.findall(r"\bclass\s+([A-Za-z][A-Za-z0-9_]*)\s*\{", effects_body)
+commodity_ids = re.findall(r"\bclass\s+([A-Za-z][A-Za-z0-9_]*)\s*\{", commodities_body)
+for label, ids in (("tier", tier_ids), ("effect", effect_ids), ("commodity", commodity_ids)):
+    check(len(ids) == len(set(ids)), f"duplicate {label} config ID")
+
+order_match = re.search(r"\border\[\]\s*=\s*\{(?P<body>.*?)\};", contraband_config, re.S)
+order = re.findall(r'"([^"]+)"', order_match.group("body")) if order_match else []
+check(bool(order), "Contraband commodity order is missing")
+check(len(order) == len(set(order)), "Contraband commodity order contains duplicates")
+check(set(order) == set(commodity_ids), "Contraband commodity order and definitions differ")
+
+for commodity_id in commodity_ids:
+    commodity = cpp_class_body(commodities_body, commodity_id)
+    tier = config_text(commodity, "shipmentTier")
+    effect = config_text(commodity, "effectProfile")
+    values = config_numbers(commodity)
+    check(tier in tier_ids, f"{commodity_id} references invalid shipment tier: {tier}")
+    check(effect in effect_ids, f"{commodity_id} references invalid effect profile: {effect}")
+    payout_keys = {"smugglingBuyPrice", "smugglingSellMin", "smugglingSellMax"}
+    check(payout_keys <= values.keys(), f"{commodity_id} has incomplete smuggling payout config")
+    if payout_keys <= values.keys():
+        check(
+            0 < values["smugglingBuyPrice"] <= values["smugglingSellMin"] <= values["smugglingSellMax"],
+            f"{commodity_id} has invalid smuggling payout range",
+        )
 
 
 if ERRORS:

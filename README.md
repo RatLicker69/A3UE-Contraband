@@ -28,7 +28,7 @@ The commander menu enters Contraband through:
 missionMenu -> ctb_fnc_missionMenu -> ctb_fnc_actions -> ctb_fnc_request
 ```
 
-Contraband is server-authoritative for shipments, money, reputation, deliveries, and item use. Saves keep `[enabled, reputation]`; active shipments stay runtime-only.
+Contraband is server-authoritative for shipments, money, reputation, heat, deliveries, and item use. Saves keep `[enabled, reputation, heat]`; valid legacy two-value saves load with zero heat, while active shipments stay runtime-only. Successful and failed shipments raise persistent network heat, which makes future routes riskier and more valuable. Heat cools while trafficking is inactive.
 
 ACE handles the player-facing substance interactions. The server validates and consumes the item, then the client applies the approved local effect.
 

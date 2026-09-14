@@ -43,12 +43,14 @@ private _fail = {
 private _tierKey = _contract getOrDefault ["tier", ""];
 INFO_2("Generation started contract=%1 tier=%2",_id,_tierKey);
 
-private _hqPosition = if (isNull mapX) then {markerPos "Synd_HQ"} else {getPosWorld mapX};
-if (_hqPosition isEqualTo [0, 0, 0]) exitWith {"HQ position unavailable" call _fail};
-
-private _route = [_contract, _hqPosition] call FUNC(findShipmentRoute);
-if (_route isEqualTo []) exitWith {"no suitable separated supplier/buyer positions" call _fail};
-_route params ["_supplierPosition", "_buyerPosition", "_occupiedSites"];
+private _supplierPosition = _contract getOrDefault ["supplierPosition", []];
+private _buyerPosition = _contract getOrDefault ["buyerPosition", []];
+private _occupiedSites = _contract getOrDefault ["occupiedSites", []];
+if (
+    !(_supplierPosition isEqualType [] && {count _supplierPosition >= 2})
+    || {!(_buyerPosition isEqualType [] && {count _buyerPosition >= 2})}
+    || {!(_occupiedSites isEqualType [])}
+) exitWith {"stored shipment route unavailable" call _fail};
 INFO_3("Route selected contract=%1 supplier=%2 buyer=%3",_id,_supplierPosition,_buyerPosition);
 
 private _outsideOccupiedSites = {

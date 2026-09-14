@@ -3,6 +3,7 @@ PREP(applyDrugEffect);
 PREP(buildConfig);
 PREP(cleanup);
 PREP(config);
+PREP(decayHeat);
 PREP(findShipmentRoute);
 PREP(handleTradeRequest);
 PREP(init);

@@ -16,6 +16,7 @@ private _check = {
     "ctb_fnc_buildConfig",
     "ctb_fnc_cleanup",
     "ctb_fnc_config",
+    "ctb_fnc_decayHeat",
     "ctb_fnc_findShipmentRoute",
     "ctb_fnc_handleTradeRequest",
     "ctb_fnc_init",
@@ -95,9 +96,29 @@ _requestSource = (toLower _requestSource splitString toString [9, 10, 13, 32]) j
 
 private _commodities = ["", "commodities"] call ctb_fnc_config;
 private _order = ["", "order"] call ctb_fnc_config;
+private _heat = ["", "heat"] call ctb_fnc_config;
+[
+    "legacy two-field state migrates in memory with zero heat",
+    _initSource find "count_statein[2,3]" != -1
+    && {_initSource find "if(count_state==2)then{_statepushback0;};" != -1}
+] call _check;
 ["12 commodities configured", count _commodities == 12] call _check;
 ["12 unique menu entries configured", count _order == 12 && {count (_order arrayIntersect _order) == 12}] call _check;
 ["config cache created", !isNil {localNamespace getVariable "ctb_configCache"}] call _check;
+[
+    "heat config is available and bounded",
+    _heat getOrDefault ["maximum", -1] == 100
+    && {_heat getOrDefault ["decayAmount", -1] > 0}
+    && {_heat getOrDefault ["decayInterval", -1] > 0}
+    && {_heat getOrDefault ["maximumRoutePressure", -1] >= 0}
+    && {_heat getOrDefault ["maximumRoutePressure", -1] <= 100}
+] call _check;
+[
+    "failure heat exceeds success heat by tier",
+    _heat getOrDefault ["failureSmall", 0] > _heat getOrDefault ["successSmall", 0]
+    && {_heat getOrDefault ["failureStandard", 0] > _heat getOrDefault ["successStandard", 0]}
+    && {_heat getOrDefault ["failureLarge", 0] > _heat getOrDefault ["successLarge", 0]}
+] call _check;
 
 {
     _x params ["_id", "_effectDuration", "_crashDuration"];
@@ -187,11 +208,15 @@ private _soundRoot = "x\ctb\addons\main\data\sound\";
 if (isServer && {missionNamespace getVariable ["serverInitDone", false]}) then {
     private _state = localNamespace getVariable ["ctb_state", []];
     [
-        "server ctb_state has [enabled,reputation] shape",
+        "server ctb_state has [enabled,reputation,heat] shape",
         _state isEqualType []
-        && {count _state == 2}
+        && {count _state == 3}
         && {_state # 0 isEqualType true}
         && {_state # 1 isEqualType 0}
+        && {_state # 2 isEqualType 0}
+        && {_state # 2 >= 0}
+        && {_state # 2 <= 100}
+        && {_state # 2 == floor (_state # 2)}
     ] call _check;
     private _contract = localNamespace getVariable ["ctb_contract", createHashMap];
     if (count _contract > 0) then {
@@ -200,6 +225,18 @@ if (isServer && {missionNamespace getVariable ["serverInitDone", false]}) then {
             (_contract getOrDefault ["status", ""]) in ["GENERATING", "ACTIVE", "SUCCEEDED", "CLEANUP"]
         ] call _check;
         ["active contract id is ctb-prefixed", (_contract getOrDefault ["id", ""]) find "ctb_" == 0] call _check;
+        [
+            "active contract snapshots route, risk, heat, and payout",
+            count (_contract getOrDefault ["supplierPosition", []]) >= 2
+            && {count (_contract getOrDefault ["buyerPosition", []]) >= 2}
+            && {_contract getOrDefault ["baseRouteRisk", -1] >= 0}
+            && {_contract getOrDefault ["baseRouteRisk", -1] <= 100}
+            && {_contract getOrDefault ["finalRisk", -1] >= 0}
+            && {_contract getOrDefault ["finalRisk", -1] <= 100}
+            && {_contract getOrDefault ["heatAtCreation", -1] >= 0}
+            && {_contract getOrDefault ["heatAtCreation", -1] <= 100}
+            && {_contract getOrDefault ["payout", 0] > 0}
+        ] call _check;
     };
 };
 

@@ -34,6 +34,24 @@ class CfgContraband {
         };
     };
 
+    class Heat {
+        maximum = 100;
+        successSmall = 3;
+        successStandard = 5;
+        successLarge = 8;
+        failureSmall = 8;
+        failureStandard = 12;
+        failureLarge = 18;
+        supplierLostBonus = 4;
+        buyerLostBonus = 5;
+        cargoLostBonus = 3;
+        decayAmount = 1;
+        decayInterval = 720;
+        maximumRoutePressure = 25;
+        maximumRoutePremium = 0.20;
+        maximumHeatPremium = 0.20;
+    };
+
     class Effects {
         class calm {
             aimCoef = 0.72;

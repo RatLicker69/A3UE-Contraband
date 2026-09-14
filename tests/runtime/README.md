@@ -14,10 +14,16 @@ For shipment tests, run `watch_contract.sqf` on the server before funding the sh
 | Personal Arms Dealer purchase | Buy an unlocked drug repeatedly through the HALs Arms Dealer. | Each purchase charges player money once, adds one item, and stock remains available. |
 | Invalid request | Submit an unknown commodity and a malformed request. | No balance, arsenal, state, task, or contract change. |
 | Concurrent faction requests | Two clients request a purchase against a balance that can fund only one. | At most one succeeds and the treasury never goes negative. |
-| Generation success | Fund a normal route. | Watcher logs `GENERATING -> ACTIVE`; supplier, buyer, crate, and native task exist. |
-| Generation failure/refund | Prevent a valid route from being generated. | Contract cleans up, the task category clears, and the faction cost is refunded once. |
-| Correct delivery | Deliver the original unloaded crate within 10 m and interact within 5 m. | Payout and reputation apply once; state reaches `SUCCEEDED` then `CLEANUP`. |
-| Duplicate delivery | Trigger delivery twice as closely as practical. | Only the first can pay or reward. |
+| Route-generation rejection | Remove all valid anchors/towns, record faction funds and heat, then request a shipment. | No contract is created and neither faction funds nor heat changes. |
+| Generation success | Fund a normal route. | Watcher logs `GENERATING -> ACTIVE`; supplier, buyer, crate, native task, route positions, base/final risk, heat snapshot, and fixed payout exist. |
+| Generation failure/refund | After funding, force supplier, buyer, crate, or task creation to fail. | Contract cleans up, the task category clears, the faction cost is refunded once, and heat doesn't change. |
+| Correct delivery / success heat | Deliver the original unloaded crate within 10 m and interact within 5 m. | Payout, reputation, and the configured tier success heat apply once; state reaches `SUCCEEDED` then `CLEANUP`. |
+| Failed shipment / failure heat | Let an active shipment time out. | Reputation falls once and heat rises once by the tier failure value, which is larger than its success value. |
+| Failure heat modifiers | In separate shipments, lose the crate, buyer, and supplier before pickup. | Each failure adds its configured bonus exactly once on top of tier failure heat; timeout adds no bonus. |
+| Duplicate delivery/cleanup | Trigger delivery or cleanup twice as closely as practical. | Payout, reputation, and heat change only once. |
+| Risk and payout | Generate contracts at low and high heat across several routes. | Stored risk and payout stay bounded; higher physical risk and heat can raise payout, while the accepted payout never changes afterward. |
+| Heat cooldown | Set positive heat with no contract, wait through a decay interval, then repeat during `GENERATING`, `ACTIVE`, and `CLEANUP`. | Heat falls by the configured amount only on an idle tick, never below zero, and only changed ticks save state. |
+| Heat bounds | Complete and fail shipments near 100 heat, then let heat fully cool. | Heat never exceeds 100 or drops below 0. |
 | Wrong/copied crate | Bring another identical crate to the buyer. | Delivery fails and the original shipment stays active. |
 | Lost crate/contact before pickup | Delete or destroy the crate, supplier, or buyer before pickup. | Shipment fails, reputation penalty applies once, and cleanup finishes. |
 | Supplier lost after pickup | Advance the task to the buyer, then delete or destroy the supplier. | Shipment stays active and the intact crate can still be delivered. |
@@ -36,8 +42,9 @@ For shipment tests, run `watch_contract.sqf` on the server before funding the sh
 | ACE Medical | Enable ACE Medical and test every effect profile. | One item is consumed; effects expire without changing wounds or persistent medical state. |
 | ACE Advanced Fatigue | Enable Advanced Fatigue and test stimulant/crash profiles. | ACE fatigue responds without vanilla stamina writes; the duty factor expires. |
 | ACE Medical + Advanced Fatigue | Enable both and test every profile. | Consumption, expiry, crash cleanup, and respawn cleanup succeed. |
-| Persistence | Establish the network/reputation, save, and restart the same campaign. | `[enabled,reputation]` reloads unchanged; active shipment state doesn't. |
-| Campaign copy/new | Copy the campaign, then start a new campaign. | Copy keeps progression; new campaign starts `[false,0]`. |
+| Legacy save load | Load a valid legacy `[enabled,reputation]` save. | It loads as `[enabled,reputation,0]` without disabling Contraband. |
+| New persistence | Change heat through a shipment, save, and restart the same campaign. | `[enabled,reputation,heat]` reloads unchanged; active shipment state doesn't. |
+| Campaign copy/new | Copy a campaign with heat, then start a new campaign. | Copy keeps all three state values; a new campaign starts `[false,0,0]`. |
 | Invalid saved state | Put an invalid `ctb_state` value in a disposable test campaign and open the menu. | The addon stays disabled, keeps the bad value untouched, and reports that Contraband is unavailable. |
 
 Only mark a row complete when the dedicated-server/client RPT shows the expected result.

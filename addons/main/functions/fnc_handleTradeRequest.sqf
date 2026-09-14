@@ -106,9 +106,30 @@ if ((server getVariable ["resourcesFIA", 0]) < _cost) exitWith {
     format [LLSTRING(ShipmentNeeds), _cost, A3A_faction_civ get "currencySymbol"] call _reply;
 };
 
+private _heat = _state # STATE_HEAT_INDEX;
+private _routeContext = createHashMapFromArray [
+    ["tier", _tierKey],
+    ["heat", _heat]
+];
+private _hqPosition = if (isNull mapX) then {markerPos "Synd_HQ"} else {getPosWorld mapX};
+if (_hqPosition isEqualTo [0, 0, 0]) exitWith {
+    LLSTRING(RouteUnavailable) call _reply;
+};
+
+private _route = [_routeContext, _hqPosition] call FUNC(findShipmentRoute);
+if (_route isEqualTo []) exitWith {
+    LLSTRING(RouteUnavailable) call _reply;
+};
+_route params ["_supplierPosition", "_buyerPosition", "_occupiedSites", "_baseRouteRisk", "_finalRisk"];
+
 private _payoutMin = _commodity get "smugglingSellMin";
 private _payoutMax = _commodity get "smugglingSellMax";
-private _payout = round random [_payoutMin, (_payoutMin + _payoutMax) / 2, _payoutMax];
+private _basePayout = round random [_payoutMin, (_payoutMin + _payoutMax) / 2, _payoutMax];
+private _heatConfig = ["", "heat"] call FUNC(config);
+private _maximumHeat = _heatConfig get "maximum";
+private _routePremium = (_baseRouteRisk / _maximumHeat) * (_heatConfig get "maximumRoutePremium");
+private _heatPremium = (_heat / _maximumHeat) * (_heatConfig get "maximumHeatPremium");
+private _payout = round (_basePayout * (1 + _routePremium + _heatPremium));
 private _taskId = format ["%1_%2", QUOTE(PREFIX), A3A_taskCount];
 
 [_taskId, QUOTE(PREFIX), "CREATED"] call A3A_fnc_taskUpdate;
@@ -120,9 +141,13 @@ private _contract = createHashMapFromArray [
     ["commodityId", _id],
     ["commodityName", _commodity get "displayName"],
     ["cost", _cost],
-    ["payoutMin", _payoutMin],
-    ["payoutMax", _payoutMax],
     ["payout", _payout],
+    ["heatAtCreation", _heat],
+    ["baseRouteRisk", _baseRouteRisk],
+    ["finalRisk", _finalRisk],
+    ["supplierPosition", _supplierPosition],
+    ["buyerPosition", _buyerPosition],
+    ["occupiedSites", _occupiedSites],
     ["reputationReward", _tier get "repReward"],
     ["reputationPenalty", _tier get "repPenalty"],
     ["requester", _sender]
@@ -130,12 +155,13 @@ private _contract = createHashMapFromArray [
 localNamespace setVariable [QGVAR(contract), _contract];
 
 format [
-    "request accepted contract=%1 commodity=%2 tier=%3 reputation=%4 cost=%5 payout=%6",
+    "request accepted contract=%1 commodity=%2 tier=%3 heat=%4 baseRisk=%5 finalRisk=%6 payout=%7",
     _taskId,
     _id,
     _tierKey,
-    _state # STATE_REPUTATION_INDEX,
-    _cost,
+    _heat,
+    _baseRouteRisk,
+    _finalRisk,
     _payout
 ] call _log;
 [0, -_cost] call A3A_fnc_resourcesFIA;
@@ -146,8 +172,7 @@ format [
     _commodity get "displayName",
     _cost,
     A3A_faction_civ get "currencySymbol",
-    _payoutMin,
-    _payoutMax
+    _payout
 ] call _reply;
 
 INFO_1("Generation dispatched contract=%1",_taskId);
