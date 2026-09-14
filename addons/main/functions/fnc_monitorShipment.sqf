@@ -45,7 +45,8 @@ if !(_contract getOrDefault ["taskAdvanced", false]) then {
                 LLSTRING(TaskDelivery),
                 _contract get "payout",
                 A3A_faction_civ get "currencySymbol",
-                _contract get "reputationReward"
+                _contract get "reputationReward",
+                ceil ((_contract get "duration") / 60)
             ],
             format [LLSTRING(TaskTitle), _contract get "tierName"],
             LLSTRING(Buyer)
@@ -61,11 +62,15 @@ if (serverTime >= _contract getOrDefault ["deadline", 0]) then {
     if (isNull _crate || {!alive _crate}) then {
         _failure = [FAILURE_TYPE_CARGO_LOST, "shipment crate lost"];
     } else {
-        if (isNull _buyer || {!alive _buyer}) then {
-            _failure = [FAILURE_TYPE_BUYER_LOST, "buyer lost"];
+        if (damage _crate > (_contract getOrDefault ["fragileDamage", 1])) then {
+            _failure = [FAILURE_TYPE_CARGO_DAMAGED, "fragile shipment damaged"];
         } else {
-            if (!(_contract getOrDefault ["taskAdvanced", false]) && {isNull _supplier || {!alive _supplier}}) then {
-                _failure = [FAILURE_TYPE_SUPPLIER_LOST, "supplier lost before pickup"];
+            if (isNull _buyer || {!alive _buyer}) then {
+                _failure = [FAILURE_TYPE_BUYER_LOST, "buyer lost"];
+            } else {
+                if (!(_contract getOrDefault ["taskAdvanced", false]) && {isNull _supplier || {!alive _supplier}}) then {
+                    _failure = [FAILURE_TYPE_SUPPLIER_LOST, "supplier lost before pickup"];
+                };
             };
         };
     };

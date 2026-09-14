@@ -377,30 +377,92 @@ if required_heat <= heat.keys():
         "supplierLostBonus", "buyerLostBonus", "cargoLostBonus"
     )), "Heat failure bonuses are invalid")
 
-smuggling = config_numbers(cpp_class_body(contraband_config, "Smuggling"))
-required_smuggling = {"offerLifetime", "maximumReputationPremium"}
-check(required_smuggling <= smuggling.keys(),
-      f"Smuggling config is missing: {sorted(required_smuggling - smuggling.keys())}")
-if required_smuggling <= smuggling.keys():
-    check(smuggling["offerLifetime"] > 0 and smuggling["offerLifetime"].is_integer(),
-          "offer lifetime must be a positive integer")
-    check(0 <= smuggling["maximumReputationPremium"] <= 1,
-          "reputation payout premium is invalid")
+offers_body = cpp_class_body(contraband_config, "Offers")
+offers = config_numbers(offers_body)
+required_offers = {
+    "lifetime", "minimumBoardSize", "baseBoardSize", "maximumBoardSize", "maximumReputationBoardBonus",
+    "maximumHeatBoardPenalty", "maximumReputationPremium",
+}
+check(required_offers <= offers.keys(), f"Offers config is missing: {sorted(required_offers - offers.keys())}")
+if required_offers <= offers.keys():
+    check(offers["lifetime"] > 0 and offers["lifetime"].is_integer(), "offer lifetime must be a positive integer")
+    check(
+        0 < offers["minimumBoardSize"] <= offers["baseBoardSize"] <= offers["maximumBoardSize"],
+        "offer board sizes are invalid",
+    )
+    check(all(offers[key].is_integer() for key in ("minimumBoardSize", "baseBoardSize", "maximumBoardSize")),
+          "offer board sizes must be integers")
+    check(offers["maximumReputationBoardBonus"] >= 0 and offers["maximumHeatBoardPenalty"] >= 0,
+          "offer board adjustments are invalid")
+    check(0 <= offers["maximumReputationPremium"] <= 1, "reputation payout premium is invalid")
+
+market = config_numbers(cpp_class_body(contraband_config, "Market"))
+required_market = {
+    "minimum", "neutral", "maximum", "maximumPayoutAdjustment", "successChange", "failureChange",
+    "recoveryAmount", "recoveryInterval", "bandThreshold",
+}
+check(required_market <= market.keys(), f"Market config is missing: {sorted(required_market - market.keys())}")
+if required_market <= market.keys():
+    check(market["minimum"] < market["neutral"] < market["maximum"], "market demand bounds are invalid")
+    check(0 <= market["maximumPayoutAdjustment"] <= 1, "market payout adjustment is invalid")
+    check(all(market[key] > 0 for key in ("successChange", "failureChange", "recoveryAmount", "recoveryInterval")),
+          "market movement and recovery values must be positive")
+    check(0 < market["bandThreshold"] < market["maximum"] - market["minimum"], "market band threshold is invalid")
+
+network_stock = config_numbers(cpp_class_body(contraband_config, "NetworkStock"))
+required_network_stock = {"syncInterval", "lowThreshold", "wellStockedThreshold"}
+check(required_network_stock <= network_stock.keys(),
+      f"NetworkStock config is missing: {sorted(required_network_stock - network_stock.keys())}")
+if required_network_stock <= network_stock.keys():
+    check(network_stock["syncInterval"] > 0, "network stock sync interval must be positive")
+    check(0 <= network_stock["lowThreshold"] < network_stock["wellStockedThreshold"] <= 1,
+          "network stock band thresholds are invalid")
 
 tiers_body = cpp_class_body(contraband_config, "Tiers")
 effects_body = cpp_class_body(contraband_config, "Effects")
+modifiers_body = cpp_class_body(contraband_config, "Modifiers")
 commodities_body = cpp_class_body(contraband_config, "Commodities")
 tier_ids = re.findall(r"\bclass\s+([A-Za-z][A-Za-z0-9_]*)\s*\{", tiers_body)
 effect_ids = re.findall(r"\bclass\s+([A-Za-z][A-Za-z0-9_]*)\s*\{", effects_body)
+modifier_ids = re.findall(r"\bclass\s+([A-Za-z][A-Za-z0-9_]*)\s*\{", modifiers_body)
 commodity_ids = re.findall(r"\bclass\s+([A-Za-z][A-Za-z0-9_]*)\s*\{", commodities_body)
-for label, ids in (("tier", tier_ids), ("effect", effect_ids), ("commodity", commodity_ids)):
+for label, ids in (("tier", tier_ids), ("effect", effect_ids), ("modifier", modifier_ids), ("commodity", commodity_ids)):
     check(len(ids) == len(set(ids)), f"duplicate {label} config ID")
+
+modifier_order_match = re.search(r"\bmodifierOrder\[\]\s*=\s*\{(?P<body>.*?)\};", offers_body, re.S)
+modifier_order = re.findall(r'"([^"]+)"', modifier_order_match.group("body")) if modifier_order_match else []
+check(len(modifier_order) == len(set(modifier_order)), "offer modifier order contains duplicates")
+check(set(modifier_order) == set(modifier_ids), "offer modifier order and definitions differ")
+check(set(modifier_ids) == {"routine", "urgent", "fragile", "hot", "quiet"}, "initial modifier set is invalid")
+required_modifier = {
+    "smallWeight", "standardWeight", "largeWeight", "reputationWeight", "heatWeight", "payoutMultiplier",
+    "heatMultiplier", "deadlineMultiplier", "routeBias", "fragileDamage",
+}
+for modifier_id in modifier_ids:
+    modifier = config_numbers(cpp_class_body(modifiers_body, modifier_id))
+    check(required_modifier <= modifier.keys(), f"{modifier_id} has incomplete modifier config")
+    if required_modifier <= modifier.keys():
+        check(all(modifier[key] >= 0 for key in ("smallWeight", "standardWeight", "largeWeight")),
+              f"{modifier_id} has invalid tier weight")
+        check(all(modifier[key] > 0 for key in ("payoutMultiplier", "heatMultiplier", "deadlineMultiplier")),
+              f"{modifier_id} has invalid multiplier")
+        check(-1 <= modifier["routeBias"] <= 1, f"{modifier_id} route bias is invalid")
+        check(0 < modifier["fragileDamage"] <= 1, f"{modifier_id} fragile damage threshold is invalid")
+
+for tier_id in tier_ids:
+    tier = config_numbers(cpp_class_body(tiers_body, tier_id))
+    check({"repReward", "repPenalty", "deadline"} <= tier.keys(), f"{tier_id} has incomplete tier config")
+    if {"repReward", "repPenalty", "deadline"} <= tier.keys():
+        check(0 <= tier["repReward"] <= 100 and 0 <= tier["repPenalty"] <= 100,
+              f"{tier_id} reputation values are invalid")
+        check(tier["deadline"] > 0 and tier["deadline"].is_integer(), f"{tier_id} deadline is invalid")
 
 order_match = re.search(r"\border\[\]\s*=\s*\{(?P<body>.*?)\};", contraband_config, re.S)
 order = re.findall(r'"([^"]+)"', order_match.group("body")) if order_match else []
 check(bool(order), "Contraband commodity order is missing")
 check(len(order) == len(set(order)), "Contraband commodity order contains duplicates")
 check(set(order) == set(commodity_ids), "Contraband commodity order and definitions differ")
+hals_config = read(ADDON / "CfgHALsAddons.hpp")
 
 for commodity_id in commodity_ids:
     commodity = cpp_class_body(commodities_body, commodity_id)
@@ -416,6 +478,21 @@ for commodity_id in commodity_ids:
             0 < values["smugglingBuyPrice"] <= values["smugglingSellMin"] <= values["smugglingSellMax"],
             f"{commodity_id} has invalid smuggling payout range",
         )
+    stock_keys = {"networkStockMax", "networkStockStart", "networkStockReplenish", "factionPackQuantity"}
+    check(stock_keys <= values.keys(), f"{commodity_id} has incomplete network stock config")
+    if stock_keys <= values.keys():
+        check(all(values[key].is_integer() for key in stock_keys), f"{commodity_id} network stock values must be integers")
+        check(0 <= values["networkStockStart"] <= values["networkStockMax"],
+              f"{commodity_id} starting network stock is invalid")
+        check(0 < values["networkStockReplenish"] <= values["networkStockMax"],
+              f"{commodity_id} replenishment is invalid")
+        check(0 < values["factionPackQuantity"] <= values["networkStockMax"],
+              f"{commodity_id} faction pack exceeds network stock capacity")
+        item_class = config_text(commodity, "itemClass")
+        hals_item = cpp_class_body(hals_config, item_class)
+        hals_values = config_numbers(hals_item)
+        check(hals_values.get("stock") == values["networkStockStart"],
+              f"{commodity_id} HALs stock differs from configured starting network stock")
 
 
 if ERRORS:

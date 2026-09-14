@@ -57,21 +57,13 @@ if (
             STATE_REPUTATION_INDEX,
             MAX_REPUTATION min ((_state # STATE_REPUTATION_INDEX) + (_contract getOrDefault ["reputationReward", 0]))
         ];
-        [
-            _heatConfig get "successSmall",
-            _heatConfig get "successStandard",
-            _heatConfig get "successLarge"
-        ]
+        [_heatConfig get "successSmall", _heatConfig get "successStandard", _heatConfig get "successLarge"]
     } else {
         _state set [
             STATE_REPUTATION_INDEX,
             0 max ((_state # STATE_REPUTATION_INDEX) - (_contract getOrDefault ["reputationPenalty", 0]))
         ];
-        [
-            _heatConfig get "failureSmall",
-            _heatConfig get "failureStandard",
-            _heatConfig get "failureLarge"
-        ]
+        [_heatConfig get "failureSmall", _heatConfig get "failureStandard", _heatConfig get "failureLarge"]
     };
 
     private _heatDelta = 0;
@@ -83,9 +75,11 @@ if (
             case FAILURE_TYPE_SUPPLIER_LOST: {_heatConfig get "supplierLostBonus"};
             case FAILURE_TYPE_BUYER_LOST: {_heatConfig get "buyerLostBonus"};
             case FAILURE_TYPE_CARGO_LOST: {_heatConfig get "cargoLostBonus"};
+            case FAILURE_TYPE_CARGO_DAMAGED: {_heatConfig get "cargoLostBonus"};
             default {0};
         });
     };
+    _heatDelta = round (_heatDelta * (_contract getOrDefault ["heatMultiplier", 1]));
     _state set [
         STATE_HEAT_INDEX,
         (_heatConfig get "maximum") min ((_state # STATE_HEAT_INDEX) + _heatDelta)
@@ -93,6 +87,35 @@ if (
     localNamespace setVariable [QGVAR(state), _state];
     [QGVAR(state), +_state] call A3A_fnc_setStatVariable;
     _saveRequired = true;
+};
+
+if (_status in [CONTRACT_STATUS_ACTIVE, CONTRACT_STATUS_SUCCEEDED]) then {
+    private _order = ["", "order"] call FUNC(config);
+    private _commodityIndex = _order find (_contract getOrDefault ["commodityId", ""]);
+    private _market = localNamespace getVariable [QGVAR(market), []];
+    private _stock = localNamespace getVariable [QGVAR(stock), []];
+    if (_commodityIndex != -1 && {count _market == count _order} && {count _stock == count _order}) then {
+        private _marketConfig = ["", "market"] call FUNC(config);
+        private _demand = _market # _commodityIndex;
+        _demand = if (_status == CONTRACT_STATUS_SUCCEEDED) then {
+            (_marketConfig get "minimum") max (_demand - (_marketConfig get "successChange"))
+        } else {
+            (_marketConfig get "maximum") min (_demand + (_marketConfig get "failureChange"))
+        };
+        _market set [_commodityIndex, _demand];
+        localNamespace setVariable [QGVAR(market), _market];
+        [QGVAR(market), +_market] call A3A_fnc_setStatVariable;
+        if (_status == CONTRACT_STATUS_SUCCEEDED) then {
+            private _commodity = [_order # _commodityIndex, "commodity"] call FUNC(config);
+            _stock set [_commodityIndex, (_commodity get "networkStockMax") min (
+                (_stock # _commodityIndex) + (_commodity get "networkStockReplenish")
+            )];
+            localNamespace setVariable [QGVAR(stock), _stock];
+            [QGVAR(stock), +_stock] call A3A_fnc_setStatVariable;
+            [false] call FUNC(syncStock);
+        };
+        _saveRequired = true;
+    };
 };
 
 private _refunded = false;

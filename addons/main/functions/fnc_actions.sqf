@@ -33,12 +33,26 @@ params [
 
 if (isNull _object) exitWith {};
 
+if (_kind == "board") exitWith {
+    if (_object != player || {count _details != 2}) exitWith {};
+    _details params ["_ids", "_labels"];
+    private _expression = format [
+        "['inspect',player,'%%1'] remoteExecCall ['%1',%2]", QFUNC(request), SERVER_OWNER_ID
+    ];
+    [LLSTRING(OfferBoardTitle), QGVAR(offerBoardMenu), [_ids, _labels], "", _expression] call BIS_fnc_createMenu;
+    closeDialog 0;
+    showCommandingMenu format ["#USER:%1", QGVAR(offerBoardMenu)];
+};
+
 if (_kind == "offer") exitWith {
-    if (_object != player || _id == "" || count _details != 5) exitWith {};
-    _details params ["_commodity", "_cost", "_payout", "_risk", "_heat"];
+    if (_object != player || _id == "" || count _details != 7) exitWith {};
+    _details params ["_commodity", "_cost", "_payout", "_risk", "_heat", "_modifier", "_minutes"];
     [
         LLSTRING(ProjectName),
-        format [LLSTRING(OfferDetails), _commodity, _cost, A3A_faction_civ get "currencySymbol", _payout, _risk, _heat]
+        format [
+            LLSTRING(OfferDetails), _commodity, _cost, A3A_faction_civ get "currencySymbol",
+            _payout, _risk, _heat, _modifier, _minutes
+        ]
     ] call A3A_fnc_customHint;
 
     private _requestFunction = QFUNC(request);
@@ -50,7 +64,7 @@ if (_kind == "offer") exitWith {
             "1", "1"
         ],
         [
-            LLSTRING(DeclineOffer), [3], "", -5,
+            LLSTRING(BackToOffers), [3], "", -5,
             [["expression", format ["['decline',player,'%1'] remoteExecCall ['%2',%3]", _id, _requestFunction, SERVER_OWNER_ID]]],
             "1", "1"
         ]
@@ -63,33 +77,19 @@ if (_kind == "offer") exitWith {
 if (_kind == "commander" && {isNil QGVAR(commanderMenu)}) then {
     private _commodities = ["", "commodities"] call FUNC(config);
     private _order = ["", "order"] call FUNC(config);
-
-    {
-        _x params ["_operation", "_displayName", "_menuName"];
-        private _labels = _order apply {
-            private _commodity = _commodities get _x;
-            private _suffix = [
-                "",
-                format [" x%1", _commodity get "factionPackQuantity"]
-            ] select (_operation == "faction");
-            private _price = _commodity get (
-                ["smugglingBuyPrice", "factionPackPrice"] select (_operation == "faction")
-            );
-            format ["%1%2 - %3", _commodity get "displayName", _suffix, _price]
-        };
-        private _expression = format [
-            "['%1',player,'%%1'] remoteExecCall ['%2',%3]",
-            _operation,
-            QFUNC(request),
-            SERVER_OWNER_ID
-        ];
-        [_displayName, _menuName, [_order, _labels], "", _expression] call BIS_fnc_createMenu;
-    } forEach [
-        ["smuggling", LLSTRING(SmugglingContract), QGVAR(smugglingMenu)],
-        ["faction", LLSTRING(FactionSupply), QGVAR(factionMenu)]
-    ];
-
     private _requestFunction = QFUNC(request);
+    private _labels = _order apply {
+        private _commodity = _commodities get _x;
+        format [
+            "%1 x%2 - %3", _commodity get "displayName",
+            _commodity get "factionPackQuantity", _commodity get "factionPackPrice"
+        ]
+    };
+    private _expression = format [
+        "['faction',player,'%%1'] remoteExecCall ['%1',%2]", _requestFunction, SERVER_OWNER_ID
+    ];
+    [LLSTRING(FactionSupply), QGVAR(factionMenu), [_order, _labels], "", _expression] call BIS_fnc_createMenu;
+
     private _enabledVariable = QGVAR(enabled);
     GVAR(commanderMenu) = [
         [LLSTRING(ProjectName), true],
@@ -110,9 +110,9 @@ if (_kind == "commander" && {isNil QGVAR(commanderMenu)}) then {
         [
             LLSTRING(SmugglingContract),
             [3],
-            format ["#USER:%1_0", QGVAR(smugglingMenu)],
+            "",
             -5,
-            [],
+            [["expression", format ["['smuggling',player,''] remoteExecCall ['%1',%2]", _requestFunction, SERVER_OWNER_ID]]],
             "1",
             format ["missionNamespace getVariable ['%1',false]", _enabledVariable]
         ],

@@ -9,6 +9,7 @@ private _allowed = createHashMapFromArray [
 ];
 private _previous = "";
 private _id = "";
+private _marketConfig = ["", "market"] call ctb_fnc_config;
 private _deadline = diag_tickTime + 7200;
 while {diag_tickTime < _deadline} do {
     private _contract = localNamespace getVariable ["ctb_contract", createHashMap];
@@ -53,6 +54,12 @@ while {diag_tickTime < _deadline} do {
                 && {_contract getOrDefault ["finalRisk", -1] <= 100}
                 && {_contract getOrDefault ["heatAtCreation", -1] >= 0}
                 && {_contract getOrDefault ["heatAtCreation", -1] <= 100}
+                && {_contract getOrDefault ["demandAtCreation", -1] >= _marketConfig get "minimum"}
+                && {_contract getOrDefault ["demandAtCreation", -1] <= _marketConfig get "maximum"}
+                && {_contract getOrDefault ["stockAtCreation", -1] >= 0}
+                && {_contract getOrDefault ["modifier", ""] != ""}
+                && {_contract getOrDefault ["duration", 0] > 0}
+                && {_contract getOrDefault ["payout", 0] > 0}
             )];
         };
         _previous = _status;

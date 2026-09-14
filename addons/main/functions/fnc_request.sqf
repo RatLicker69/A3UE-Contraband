@@ -26,7 +26,7 @@
 if (!isServer || {!isRemoteExecuted} || {isRemoteExecutedJIP}) exitWith {};
 if !(_this isEqualType [] && {count _this == 3}) exitWith {};
 if !(params [["_operation", "", [""]], ["_player", objNull, [objNull]], ["_id", "", [""]]]) exitWith {};
-if !(_operation in ["establish", "faction", "smuggling", "accept", "decline", "deliver", "status", "use", "stock"]) exitWith {};
+if !(_operation in ["establish", "faction", "smuggling", "inspect", "accept", "decline", "deliver", "status", "use", "stock"]) exitWith {};
 
 private _sender = remoteExecutedOwner;
 if (
@@ -119,6 +119,7 @@ isNil {
         private _contract = localNamespace getVariable [QGVAR(contract), createHashMap];
         if (
             _contract getOrDefault ["status", ""] != CONTRACT_STATUS_ACTIVE
+            || {_contract getOrDefault ["failurePending", false]}
             || {_id != _contract getOrDefault ["id", ""]}
         ) exitWith {
             LLSTRING(ShipmentNoLongerAvailable) call _reply;
@@ -143,6 +144,13 @@ isNil {
         };
         if (resourcesIsChanging || savingServer) exitWith {
             LLSTRING(TreasuryBusyDelivery) call _reply;
+        };
+        if (damage _crate > (_contract getOrDefault ["fragileDamage", 1])) exitWith {
+            _contract set ["failurePending", true];
+            _contract set ["failureType", FAILURE_TYPE_CARGO_DAMAGED];
+            _contract set ["failureReason", "fragile shipment damaged"];
+            LLSTRING(ShipmentLost) call _reply;
+            [{[_this # 0] call FUNC(cleanup)}, [_contract]] call CBA_fnc_execNextFrame;
         };
 
         _contract set ["status", CONTRACT_STATUS_SUCCEEDED];
@@ -192,25 +200,8 @@ isNil {
     ) exitWith {};
 
     if (_operation == "stock") exitWith {
-        private _commodities = ["", "commodities"] call FUNC(config);
-        private _changed = false;
-        {
-            private _commodity = _commodities get _x;
-            private _itemClass = _commodity get "itemClass";
-            private _current = [_trader, _itemClass] call HALs_store_fnc_getTraderStock;
-            private _wanted = [0, UNLIMITED_STOCK] select (
-                _state # STATE_ENABLED_INDEX
-                && {_state # STATE_REPUTATION_INDEX >= _commodity get "reputationRequired"}
-            );
-            if (_current >= 0 && _current != _wanted) then {
-                if ([_trader, _itemClass, _wanted - _current] call HALs_store_fnc_setTraderStock) then {
-                    _changed = true;
-                };
-            };
-        } forEach (["", "order"] call FUNC(config));
-        if (_changed) then {
-            [] remoteExecCall ["HALs_store_fnc_update", _sender];
-        };
+        [false] call FUNC(syncStock);
+        [] remoteExecCall ["HALs_store_fnc_update", _sender];
     };
 
     if (_operation == "establish") exitWith {
@@ -230,33 +221,10 @@ isNil {
     if !(_state # STATE_ENABLED_INDEX) exitWith {};
 
     if (_operation == "status") exitWith {
-        private _heatBands = [
-            LLSTRING(HeatCold),
-            LLSTRING(HeatWarm),
-            LLSTRING(HeatHot),
-            LLSTRING(HeatCritical)
-        ];
-        private _heatBand = _heatBands # ((floor ((_state # STATE_HEAT_INDEX) / 25)) min 3);
-        private _contract = localNamespace getVariable [QGVAR(contract), createHashMap];
-        if (count _contract == 0) exitWith {
-            format [LLSTRING(StatusNoContract), _state # STATE_REPUTATION_INDEX, _heatBand] call _reply;
-        };
-        private _riskBands = [LLSTRING(RiskLow), LLSTRING(RiskModerate), LLSTRING(RiskHigh), LLSTRING(RiskExtreme)];
-        private _riskBand = _riskBands # ((floor ((_contract getOrDefault ["finalRisk", 0]) / 25)) min 3);
-        format [
-            LLSTRING(StatusContract),
-            _state # STATE_REPUTATION_INDEX,
-            _heatBand,
-            _contract getOrDefault ["commodityName", LLSTRING(Unknown)],
-            _contract getOrDefault ["status", LLSTRING(Unknown)],
-            _contract getOrDefault ["cost", 0],
-            A3A_faction_civ get "currencySymbol",
-            _contract getOrDefault ["payout", 0],
-            _riskBand
-        ] call _reply;
+        [_state, _reply] call FUNC(networkStatus);
     };
 
-    if (_operation in ["accept", "decline"]) exitWith {
+    if (_operation in ["smuggling", "inspect", "accept", "decline"]) exitWith {
         [_operation, _player, _id, createHashMap, _state, _sender, _reply, _log] call FUNC(handleTradeRequest);
     };
 

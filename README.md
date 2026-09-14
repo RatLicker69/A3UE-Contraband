@@ -28,7 +28,11 @@ The commander menu enters Contraband through:
 missionMenu -> ctb_fnc_missionMenu -> ctb_fnc_actions -> ctb_fnc_request
 ```
 
-Contraband is server-authoritative for offers, shipments, money, reputation, heat, deliveries, and item use. Selecting a commodity produces a short-lived native Accept/Decline offer; only acceptance reserves the task and deducts its investment. Saves keep `[enabled, reputation, heat]` plus a separate minimal unresolved-investment escrow. Valid legacy two-value saves load with zero heat, while active shipments stay runtime-only; an unresolved same-campaign escrow is refunded once after restart. Successful and failed shipments raise persistent network heat, which biases future route selection and makes routes riskier. Physical route risk remains the main payout premium, with smaller heat and reputation bonuses. Heat cools while trafficking is inactive.
+Contraband is server-authoritative for contracts, shipments, money, reputation, heat, deliveries, market demand, network stock, and item use. Smuggling presents one shared, expiring board of fixed offers to the faction, so reopening or declining cannot reroll the deals. Each offer snapshots its route, demand, risk, modifier, deadline, investment, and payout before acceptance. Routine, urgent, fragile, hot, and quiet contracts vary the existing route, time, cargo, payout, and heat rules without adding a separate mission system.
+
+Successful shipments lower that commodity's demand and replenish the stock used by HALs personal purchases and faction arsenal packs. Failures modestly raise demand; one passive tick returns demand toward normal. Smuggling remains available at zero consumer stock, preventing an economic deadlock. Reputation broadens network access while heat restricts the board and pushes routes toward danger without ever becoming a hard lockout.
+
+Saves keep the main `[enabled, reputation, heat]` state unchanged, with separate order-aligned market and stock values plus the existing minimal unresolved-investment escrow. Valid legacy two-value saves load with zero heat. New campaigns reset market and stock, campaign copies preserve valid values, and pending boards and active shipments remain runtime-only. An unresolved same-campaign escrow is still refunded once after restart.
 
 ACE handles the player-facing substance interactions. The server validates and consumes the item, then the client applies the approved local effect.
 

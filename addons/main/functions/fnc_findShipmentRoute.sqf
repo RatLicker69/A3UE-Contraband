@@ -75,6 +75,7 @@ private _heatConfig = ["", "heat"] call FUNC(config);
 private _maximumHeat = _heatConfig get "maximum";
 private _heat = 0 max ((_contract getOrDefault ["heat", 0]) min _maximumHeat);
 private _heatRatio = _heat / _maximumHeat;
+private _hardRouteChance = 0.1 max ((0.1 + 0.8 * _heatRatio + (_contract getOrDefault ["routeBias", 0])) min 0.9);
 INFO_3("Candidates contract=%1 anchors=%2 towns=%3",_contractId,count _anchors,count _towns);
 
 private _candidates = [];
@@ -188,7 +189,7 @@ if (count _candidates > 1) then {
     _selected = if (_easier # 2 == _harder # 2) then {
         selectRandom _choices
     } else {
-        [_easier, _harder] select (random 1 < 0.1 + 0.8 * _heatRatio)
+        [_easier, _harder] select (random 1 < _hardRouteChance)
     };
 };
 

@@ -12,20 +12,25 @@ private _check = {
     [format ["function %1 exists", _x], !(isNil _x)] call _check;
 } forEach [
     "ctb_fnc_actions",
+    "ctb_fnc_acceptOffer",
     "ctb_fnc_applyDrugEffect",
     "ctb_fnc_buildConfig",
     "ctb_fnc_cleanup",
     "ctb_fnc_config",
     "ctb_fnc_decayHeat",
     "ctb_fnc_findShipmentRoute",
+    "ctb_fnc_generateOffers",
     "ctb_fnc_handleTradeRequest",
     "ctb_fnc_init",
     "ctb_fnc_missionMenu",
     "ctb_fnc_monitorShipment",
+    "ctb_fnc_networkStatus",
     "ctb_fnc_processDrugEffect",
+    "ctb_fnc_recoverMarket",
     "ctb_fnc_request",
     "ctb_fnc_shipment",
     "ctb_fnc_storeInit",
+    "ctb_fnc_syncStock",
     "ctb_fnc_useDrug"
 ];
 
@@ -97,17 +102,24 @@ _requestSource = (toLower _requestSource splitString toString [9, 10, 13, 32]) j
 private _commodities = ["", "commodities"] call ctb_fnc_config;
 private _order = ["", "order"] call ctb_fnc_config;
 private _heat = ["", "heat"] call ctb_fnc_config;
-private _smuggling = ["", "smuggling"] call ctb_fnc_config;
+private _offers = ["", "offers"] call ctb_fnc_config;
+private _marketConfig = ["", "market"] call ctb_fnc_config;
+private _stockConfig = ["", "networkStock"] call ctb_fnc_config;
+private _modifiers = ["", "modifiers"] call ctb_fnc_config;
 [
     "legacy two-field state migrates in memory with zero heat",
     _initSource find "count_statein[2,3]" != -1
     && {_initSource find "if(count_state==2)then{_statepushback0;};" != -1}
 ] call _check;
 [
-    "smuggling offers and reputation premium are bounded",
-    _smuggling getOrDefault ["offerLifetime", 0] > 0
-    && {_smuggling getOrDefault ["maximumReputationPremium", -1] >= 0}
-    && {_smuggling getOrDefault ["maximumReputationPremium", -1] <= 1}
+    "offer board, market, stock, and modifiers are configured",
+    _offers getOrDefault ["lifetime", 0] > 0
+    && {_offers getOrDefault ["minimumBoardSize", 0] > 0}
+    && {_offers getOrDefault ["maximumBoardSize", 0] >= _offers getOrDefault ["baseBoardSize", 0]}
+    && {_marketConfig getOrDefault ["minimum", 0] < _marketConfig getOrDefault ["neutral", 0]}
+    && {_marketConfig getOrDefault ["neutral", 0] < _marketConfig getOrDefault ["maximum", 0]}
+    && {_stockConfig getOrDefault ["syncInterval", 0] > 0}
+    && {count _modifiers == 5}
     && {_heat getOrDefault ["maximumHeatPremium", -1] >= 0}
     && {_heat getOrDefault ["maximumHeatPremium", -1] <= 0.1}
 ] call _check;
@@ -202,8 +214,8 @@ private _storeItems = "true" configClasses _category;
         getNumber (_category >> _item >> "price") == (_commodity get "personalPrice")
     ] call _check;
     [
-        format ["%1 Arms Dealer stock is effectively unlimited", _item],
-        getNumber (_category >> _item >> "stock") == 999999
+        format ["%1 Arms Dealer starts at configured network stock", _item],
+        getNumber (_category >> _item >> "stock") == (_commodity get "networkStockStart")
     ] call _check;
 } forEach _order;
 private _soundRoot = "x\ctb\addons\main\data\sound\";
@@ -227,6 +239,27 @@ if (isServer && {missionNamespace getVariable ["serverInitDone", false]}) then {
         && {_state # 2 <= 100}
         && {_state # 2 == floor (_state # 2)}
     ] call _check;
+    private _market = localNamespace getVariable ["ctb_market", []];
+    [
+        "server market state aligns with commodity order",
+        count _market == count _order
+        && {_market findIf {
+            !(_x isEqualType 0)
+            || {_x < _marketConfig get "minimum"}
+            || {_x > _marketConfig get "maximum"}
+        } == -1}
+    ] call _check;
+    private _stock = localNamespace getVariable ["ctb_stock", []];
+    private _stockValid = count _stock == count _order;
+    if (_stockValid) then {
+        {
+            private _commodity = _commodities get (_order # _forEachIndex);
+            if (!(_x isEqualType 0) || {_x < 0} || {_x > _commodity get "networkStockMax"}) exitWith {
+                _stockValid = false;
+            };
+        } forEach _stock;
+    };
+    ["server network stock aligns with configured commodity bounds", _stockValid] call _check;
     private _escrow = localNamespace getVariable ["ctb_escrow", []];
     private _validCosts = _order apply {(_commodities get _x) get "smugglingBuyPrice"};
     [
@@ -242,15 +275,23 @@ if (isServer && {missionNamespace getVariable ["serverInitDone", false]}) then {
             }
         }
     ] call _check;
-    private _offer = localNamespace getVariable ["ctb_offer", createHashMap];
-    if (count _offer > 0) then {
+    private _board = localNamespace getVariable ["ctb_offerBoard", createHashMap];
+    if (count _board > 0) then {
+        private _boardOffers = _board getOrDefault ["offers", []];
         [
-            "pending offer is server-owned and complete",
-            (_offer getOrDefault ["id", ""]) != ""
-            && {(_offer getOrDefault ["requesterUID", ""]) != ""}
-            && {_offer getOrDefault ["cost", 0] > 0}
-            && {_offer getOrDefault ["payout", 0] > 0}
-            && {_offer getOrDefault ["expires", 0] > 0}
+            "shared offer board is bounded and complete",
+            count _boardOffers >= _offers get "minimumBoardSize"
+            && {count _boardOffers <= _offers get "maximumBoardSize"}
+            && {_board getOrDefault ["expires", 0] > _board getOrDefault ["created", 0]}
+            && {_boardOffers findIf {
+                (_x getOrDefault ["id", ""]) == ""
+                || {_x getOrDefault ["cost", 0] <= 0}
+                || {_x getOrDefault ["payout", 0] <= 0}
+                || {_x getOrDefault ["modifier", ""] == ""}
+                || {_x getOrDefault ["duration", 0] <= 0}
+                || {_x getOrDefault ["created", -1] != _board get "created"}
+                || {_x getOrDefault ["expires", -1] != _board get "expires"}
+            } == -1}
         ] call _check;
     };
     private _contract = localNamespace getVariable ["ctb_contract", createHashMap];
@@ -261,7 +302,7 @@ if (isServer && {missionNamespace getVariable ["serverInitDone", false]}) then {
         ] call _check;
         ["active contract id is ctb-prefixed", (_contract getOrDefault ["id", ""]) find "ctb_" == 0] call _check;
         [
-            "active contract snapshots route, risk, heat, and payout",
+            "active contract snapshots route, risk, market, stock, modifier, and payout",
             count (_contract getOrDefault ["supplierPosition", []]) >= 2
             && {count (_contract getOrDefault ["buyerPosition", []]) >= 2}
             && {_contract getOrDefault ["baseRouteRisk", -1] >= 0}
@@ -270,6 +311,11 @@ if (isServer && {missionNamespace getVariable ["serverInitDone", false]}) then {
             && {_contract getOrDefault ["finalRisk", -1] <= 100}
             && {_contract getOrDefault ["heatAtCreation", -1] >= 0}
             && {_contract getOrDefault ["heatAtCreation", -1] <= 100}
+            && {_contract getOrDefault ["demandAtCreation", -1] >= _marketConfig get "minimum"}
+            && {_contract getOrDefault ["demandAtCreation", -1] <= _marketConfig get "maximum"}
+            && {_contract getOrDefault ["stockAtCreation", -1] >= 0}
+            && {_contract getOrDefault ["modifier", ""] != ""}
+            && {_contract getOrDefault ["duration", 0] > 0}
             && {_contract getOrDefault ["payout", 0] > 0}
         ] call _check;
     };

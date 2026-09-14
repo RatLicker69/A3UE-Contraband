@@ -17,7 +17,6 @@
 
 #define CRATE_EMPTY_MIN_DISTANCE 3
 #define CRATE_EMPTY_MAX_DISTANCE 20
-#define SHIPMENT_TIME_LIMIT 5400
 #define MONITOR_DELAY 1
 
 if (!isServer || {isRemoteExecuted}) exitWith {};
@@ -145,7 +144,9 @@ _crate addEventHandler ["Deleted", {
     };
 }];
 
-_contract set ["deadline", serverTime + SHIPMENT_TIME_LIMIT];
+private _duration = _contract getOrDefault ["duration", 0];
+if (_duration <= 0) exitWith {"shipment duration unavailable" call _fail};
+_contract set ["deadline", serverTime + _duration];
 
 private _taskCreated = "";
 isNil {
@@ -157,7 +158,8 @@ isNil {
                 LLSTRING(TaskInitial),
                 _contract get "payout",
                 A3A_faction_civ get "currencySymbol",
-                _contract get "reputationReward"
+                _contract get "reputationReward",
+                ceil (_duration / 60)
             ],
             format [LLSTRING(TaskTitle), _contract get "tierName"],
             LLSTRING(Supplier)

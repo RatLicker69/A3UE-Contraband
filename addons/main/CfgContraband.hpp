@@ -19,18 +19,21 @@ class CfgContraband {
             name = CSTRING(TierSmall);
             repReward = 2;
             repPenalty = 1;
+            deadline = 2700;
         };
 
         class standard {
             name = CSTRING(TierStandard);
             repReward = 4;
             repPenalty = 2;
+            deadline = 3600;
         };
 
         class large {
             name = CSTRING(TierLarge);
             repReward = 7;
             repPenalty = 3;
+            deadline = 5400;
         };
     };
 
@@ -46,15 +49,111 @@ class CfgContraband {
         buyerLostBonus = 5;
         cargoLostBonus = 3;
         decayAmount = 1;
-        decayInterval = 720;
+        decayInterval = 90;
         maximumRoutePressure = 25;
         maximumRoutePremium = 0.20;
         maximumHeatPremium = 0.08;
     };
 
-    class Smuggling {
-        offerLifetime = 120;
+    class Offers {
+        modifierOrder[] = {"routine", "urgent", "fragile", "hot", "quiet"};
+        lifetime = 900;
+        minimumBoardSize = 1;
+        baseBoardSize = 3;
+        maximumBoardSize = 5;
+        maximumReputationBoardBonus = 2;
+        maximumHeatBoardPenalty = 2;
         maximumReputationPremium = 0.10;
+    };
+
+    class Market {
+        minimum = 80;
+        neutral = 100;
+        maximum = 120;
+        maximumPayoutAdjustment = 0.12;
+        successChange = 6;
+        failureChange = 2;
+        recoveryAmount = 1;
+        recoveryInterval = 600;
+        bandThreshold = 5;
+    };
+
+    class NetworkStock {
+        syncInterval = 2;
+        lowThreshold = 0.25;
+        wellStockedThreshold = 0.75;
+    };
+
+    class Modifiers {
+        class routine {
+            name = CSTRING(ModifierRoutine);
+            smallWeight = 50;
+            standardWeight = 35;
+            largeWeight = 20;
+            reputationWeight = -10;
+            heatWeight = -5;
+            payoutMultiplier = 1;
+            heatMultiplier = 1;
+            deadlineMultiplier = 1;
+            routeBias = 0;
+            fragileDamage = 1;
+        };
+
+        class urgent {
+            name = CSTRING(ModifierUrgent);
+            smallWeight = 30;
+            standardWeight = 25;
+            largeWeight = 15;
+            reputationWeight = 5;
+            heatWeight = 0;
+            payoutMultiplier = 1.15;
+            heatMultiplier = 1.1;
+            deadlineMultiplier = 0.55;
+            routeBias = 0;
+            fragileDamage = 1;
+        };
+
+        class fragile {
+            name = CSTRING(ModifierFragile);
+            smallWeight = 5;
+            standardWeight = 20;
+            largeWeight = 30;
+            reputationWeight = 10;
+            heatWeight = 0;
+            payoutMultiplier = 1.18;
+            heatMultiplier = 1;
+            deadlineMultiplier = 1;
+            routeBias = 0;
+            fragileDamage = 0.15;
+        };
+
+        class hot {
+            name = CSTRING(ModifierHot);
+            smallWeight = 5;
+            standardWeight = 15;
+            largeWeight = 30;
+            reputationWeight = 10;
+            heatWeight = 25;
+            payoutMultiplier = 1.22;
+            heatMultiplier = 1.5;
+            deadlineMultiplier = 1;
+            routeBias = 0.2;
+            fragileDamage = 1;
+        };
+
+        class quiet {
+            name = CSTRING(ModifierQuiet);
+            smallWeight = 25;
+            standardWeight = 15;
+            largeWeight = 5;
+            reputationWeight = 5;
+            heatWeight = -10;
+            payoutMultiplier = 0.92;
+            heatMultiplier = 0.65;
+            deadlineMultiplier = 1;
+            routeBias = -0.2;
+            fragileDamage = 1;
+        };
     };
 
     class Effects {
@@ -123,6 +222,9 @@ class CfgContraband {
             smugglingSellMax = 2800;
             reputationRequired = 0;
             shipmentTier = "small";
+            networkStockMax = 30;
+            networkStockStart = 12;
+            networkStockReplenish = 12;
             effectProfile = "calm";
             effectDuration = 480;
             crashDuration = 60;
@@ -143,6 +245,9 @@ class CfgContraband {
             smugglingSellMax = 6700;
             reputationRequired = 20;
             shipmentTier = "standard";
+            networkStockMax = 24;
+            networkStockStart = 10;
+            networkStockReplenish = 10;
             effectProfile = "calm";
             effectDuration = 600;
             crashDuration = 75;
@@ -163,6 +268,9 @@ class CfgContraband {
             smugglingSellMax = 2500;
             reputationRequired = 0;
             shipmentTier = "small";
+            networkStockMax = 30;
+            networkStockStart = 12;
+            networkStockReplenish = 12;
             effectProfile = "endurance";
             effectDuration = 480;
             crashDuration = 90;
@@ -183,6 +291,9 @@ class CfgContraband {
             smugglingSellMax = 14900;
             reputationRequired = 40;
             shipmentTier = "large";
+            networkStockMax = 18;
+            networkStockStart = 8;
+            networkStockReplenish = 8;
             effectProfile = "stimulant_short";
             effectDuration = 360;
             crashDuration = 90;
@@ -203,6 +314,9 @@ class CfgContraband {
             smugglingSellMax = 8300;
             reputationRequired = 30;
             shipmentTier = "standard";
+            networkStockMax = 24;
+            networkStockStart = 10;
+            networkStockReplenish = 10;
             effectProfile = "stimulant_long";
             effectDuration = 720;
             crashDuration = 120;
@@ -223,6 +337,9 @@ class CfgContraband {
             smugglingSellMax = 12500;
             reputationRequired = 55;
             shipmentTier = "large";
+            networkStockMax = 18;
+            networkStockStart = 8;
+            networkStockReplenish = 8;
             effectProfile = "stimulant_long";
             effectDuration = 900;
             crashDuration = 180;
@@ -243,6 +360,9 @@ class CfgContraband {
             smugglingSellMax = 3400;
             reputationRequired = 10;
             shipmentTier = "small";
+            networkStockMax = 30;
+            networkStockStart = 12;
+            networkStockReplenish = 12;
             effectProfile = "brown_brown";
             effectDuration = 300;
             crashDuration = 120;
@@ -262,6 +382,9 @@ class CfgContraband {
             smugglingSellMax = 1850;
             reputationRequired = 0;
             shipmentTier = "small";
+            networkStockMax = 30;
+            networkStockStart = 12;
+            networkStockReplenish = 12;
             effectProfile = "endurance";
             effectDuration = 360;
             crashDuration = 0;
@@ -283,6 +406,9 @@ class CfgContraband {
             smugglingSellMax = 11600;
             reputationRequired = 40;
             shipmentTier = "large";
+            networkStockMax = 18;
+            networkStockStart = 8;
+            networkStockReplenish = 8;
             effectProfile = "painkiller_heavy";
             effectDuration = 720;
             crashDuration = 90;
@@ -304,6 +430,9 @@ class CfgContraband {
             smugglingSellMax = 7000;
             reputationRequired = 20;
             shipmentTier = "standard";
+            networkStockMax = 24;
+            networkStockStart = 10;
+            networkStockReplenish = 10;
             effectProfile = "painkiller_light";
             effectDuration = 600;
             crashDuration = 60;
@@ -325,6 +454,9 @@ class CfgContraband {
             smugglingSellMax = 16200;
             reputationRequired = 60;
             shipmentTier = "large";
+            networkStockMax = 18;
+            networkStockStart = 8;
+            networkStockReplenish = 8;
             effectProfile = "painkiller_heavy";
             effectDuration = 720;
             crashDuration = 150;
@@ -346,6 +478,9 @@ class CfgContraband {
             smugglingSellMax = 11900;
             reputationRequired = 50;
             shipmentTier = "large";
+            networkStockMax = 18;
+            networkStockStart = 8;
+            networkStockReplenish = 8;
             effectProfile = "painkiller_heavy";
             effectDuration = 900;
             crashDuration = 120;

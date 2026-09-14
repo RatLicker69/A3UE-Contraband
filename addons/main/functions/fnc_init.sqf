@@ -30,11 +30,22 @@ if (isServer) then {
                 A3A_saveTarget = [A3A_saveData get "serverID", A3A_saveData get "gameID", worldName];
             };
 
+            private _order = ["", "order"] call FUNC(config);
+            private _commodities = ["", "commodities"] call FUNC(config);
+            private _marketConfig = ["", "market"] call FUNC(config);
             private _defaultState = [false, 0, 0];
+            private _defaultMarket = _order apply {_marketConfig get "neutral"};
+            private _defaultStock = _order apply {(_commodities get _x) get "networkStockStart"};
             private _state = if (_startType == "new") then {
                 +_defaultState
             } else {
                 [QGVAR(state)] call A3A_fnc_returnSavedStat
+            };
+            private _market = if (_startType == "new") then {+_defaultMarket} else {
+                [QGVAR(market)] call A3A_fnc_returnSavedStat
+            };
+            private _stock = if (_startType == "new") then {+_defaultStock} else {
+                [QGVAR(stock)] call A3A_fnc_returnSavedStat
             };
             A3A_saveTarget = _target;
             private _escrow = if (_startType in ["new", "copy"]) then {
@@ -83,11 +94,43 @@ if (isServer) then {
             [QGVAR(state), +_state] call A3A_fnc_setStatVariable;
             missionNamespace setVariable [QGVAR(enabled), _state # STATE_ENABLED_INDEX, true];
 
+            if (isNil "_market") then {_market = +_defaultMarket};
+            private _validMarket = _market isEqualType [] && {count _market == count _order} && {
+                _market findIf {!(_x isEqualType 0) || {!finite _x}} == -1
+            };
+            if (_validMarket) then {
+                _market = _market apply {
+                    round ((_marketConfig get "minimum") max (_x min (_marketConfig get "maximum")))
+                };
+            } else {
+                WARNING("Invalid saved Contraband market; neutral demand restored.");
+                _market = +_defaultMarket;
+            };
+            localNamespace setVariable [QGVAR(market), +_market];
+            [QGVAR(market), +_market] call A3A_fnc_setStatVariable;
+
+            if (isNil "_stock") then {_stock = +_defaultStock};
+            private _validStock = _stock isEqualType [] && {count _stock == count _order} && {
+                _stock findIf {!(_x isEqualType 0) || {!finite _x}} == -1
+            };
+            if (_validStock) then {
+                {
+                    _stock set [
+                        _forEachIndex,
+                        round (0 max (_x min ((_commodities get (_order # _forEachIndex)) get "networkStockMax")))
+                    ];
+                } forEach _stock;
+            } else {
+                WARNING("Invalid saved Contraband stock; configured starting stock restored.");
+                _stock = +_defaultStock;
+            };
+            localNamespace setVariable [QGVAR(stock), +_stock];
+            [QGVAR(stock), +_stock] call A3A_fnc_setStatVariable;
+
             if (isNil "_escrow") then {
                 _escrow = [];
             };
-            private _commodities = ["", "commodities"] call FUNC(config);
-            private _validCosts = (["", "order"] call FUNC(config)) apply {
+            private _validCosts = _order apply {
                 (_commodities get _x) get "smugglingBuyPrice"
             };
             private _validEscrow = _escrow isEqualType [] && {
@@ -121,6 +164,8 @@ if (isServer) then {
 
             private _heat = ["", "heat"] call FUNC(config);
             [FUNC(decayHeat), [], _heat get "decayInterval"] call CBA_fnc_waitAndExecute;
+            [FUNC(recoverMarket), [], _marketConfig get "recoveryInterval"] call CBA_fnc_waitAndExecute;
+            [FUNC(syncStock), [true], (["", "networkStock"] call FUNC(config)) get "syncInterval"] call CBA_fnc_waitAndExecute;
         };
     }] call A3A_fnc_onServerInitDone;
 };
