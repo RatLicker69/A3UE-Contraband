@@ -52,6 +52,7 @@ private _readSection = {
 createHashMapFromArray [
     ["tiers", [_root >> "Tiers"] call _readSection],
     ["heat", [_root >> "Heat"] call _readClass],
+    ["smuggling", [_root >> "Smuggling"] call _readClass],
     ["effects", [_root >> "Effects"] call _readSection],
     ["commodities", [_root >> "Commodities"] call _readSection],
     ["order", getArray (_root >> "order")]

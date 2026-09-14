@@ -97,10 +97,19 @@ _requestSource = (toLower _requestSource splitString toString [9, 10, 13, 32]) j
 private _commodities = ["", "commodities"] call ctb_fnc_config;
 private _order = ["", "order"] call ctb_fnc_config;
 private _heat = ["", "heat"] call ctb_fnc_config;
+private _smuggling = ["", "smuggling"] call ctb_fnc_config;
 [
     "legacy two-field state migrates in memory with zero heat",
     _initSource find "count_statein[2,3]" != -1
     && {_initSource find "if(count_state==2)then{_statepushback0;};" != -1}
+] call _check;
+[
+    "smuggling offers and reputation premium are bounded",
+    _smuggling getOrDefault ["offerLifetime", 0] > 0
+    && {_smuggling getOrDefault ["maximumReputationPremium", -1] >= 0}
+    && {_smuggling getOrDefault ["maximumReputationPremium", -1] <= 1}
+    && {_heat getOrDefault ["maximumHeatPremium", -1] >= 0}
+    && {_heat getOrDefault ["maximumHeatPremium", -1] <= 0.1}
 ] call _check;
 ["12 commodities configured", count _commodities == 12] call _check;
 ["12 unique menu entries configured", count _order == 12 && {count (_order arrayIntersect _order) == 12}] call _check;
@@ -218,6 +227,32 @@ if (isServer && {missionNamespace getVariable ["serverInitDone", false]}) then {
         && {_state # 2 <= 100}
         && {_state # 2 == floor (_state # 2)}
     ] call _check;
+    private _escrow = localNamespace getVariable ["ctb_escrow", []];
+    private _validCosts = _order apply {(_commodities get _x) get "smugglingBuyPrice"};
+    [
+        "server escrow is empty or a valid contract/cost pair",
+        _escrow isEqualType [] && {
+            _escrow isEqualTo [] || {
+                count _escrow == 2
+                && {_escrow # 0 isEqualType ""}
+                && {_escrow # 0 find "ctb_" == 0}
+                && {_escrow # 1 isEqualType 0}
+                && {_escrow # 1 > 0}
+                && {_escrow # 1 in _validCosts}
+            }
+        }
+    ] call _check;
+    private _offer = localNamespace getVariable ["ctb_offer", createHashMap];
+    if (count _offer > 0) then {
+        [
+            "pending offer is server-owned and complete",
+            (_offer getOrDefault ["id", ""]) != ""
+            && {(_offer getOrDefault ["requesterUID", ""]) != ""}
+            && {_offer getOrDefault ["cost", 0] > 0}
+            && {_offer getOrDefault ["payout", 0] > 0}
+            && {_offer getOrDefault ["expires", 0] > 0}
+        ] call _check;
+    };
     private _contract = localNamespace getVariable ["ctb_contract", createHashMap];
     if (count _contract > 0) then {
         [

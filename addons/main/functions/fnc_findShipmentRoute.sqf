@@ -51,7 +51,7 @@ private _anchors = (_sites - destroyedSites) select {
     && {markerPos _x distance2D _hqPosition <= distanceMission + MISSION_DISTANCE_MARGIN}
     && {markerPos _x isNotEqualTo [0, 0, 0]}
 };
-private _occupiedSites = (
+private _clearanceSites = (
     outposts + controlsX + seaports + milbases + airportsX
     + factories + resourcesX + milAdministrationsX
 ) select {
@@ -60,9 +60,14 @@ private _occupiedSites = (
 };
 private _outsideOccupiedSites = {
     params ["_position"];
-    _occupiedSites findIf {
+    _clearanceSites findIf {
         _position distance2D markerPos _x < ([_x] call A3A_fnc_sizeMarker) + SHIPMENT_SITE_CLEARANCE
     } == -1
+};
+private _riskSites = (citiesX + _clearanceSites) arrayIntersect (citiesX + _clearanceSites);
+_riskSites = _riskSites select {
+    sidesX getVariable [_x, sideUnknown] in [Occupants, Invaders]
+    && {markerPos _x isNotEqualTo [0, 0, 0]}
 };
 private _contractId = _contract getOrDefault ["id", ""];
 private _tierKey = _contract getOrDefault ["tier", "small"];
@@ -139,7 +144,7 @@ private _candidates = [];
     };
 
     private _enemyRisk = 0;
-    if (_occupiedSites isNotEqualTo []) then {
+    if (_riskSites isNotEqualTo []) then {
         private _direction = _buyerPosition vectorDiff _supplierPosition;
         private _samples = [
             _supplierPosition,
@@ -152,7 +157,7 @@ private _candidates = [];
             {
                 _nearestEnemy = _nearestEnemy min (_x distance2D _sitePosition);
             } forEach _samples;
-        } forEach _occupiedSites;
+        } forEach _riskSites;
         _enemyRisk = linearConversion [
             ENEMY_EXPOSURE_NEAR,
             ENEMY_EXPOSURE_FAR,
@@ -172,18 +177,21 @@ private _candidates = [];
 if (_candidates isEqualTo []) exitWith {[]};
 
 private _selected = selectRandom _candidates;
-if (count _candidates > 1 && {_heatRatio < 0.34 || _heatRatio > 0.66}) then {
+if (count _candidates > 1) then {
     private _choices = (_candidates call BIS_fnc_arrayShuffle) select [0, 2];
-    _selected = _choices # 0;
-    private _alternative = _choices # 1;
-    if (_heatRatio < 0.34 && {_alternative # 3 < _selected # 3}) then {
-        _selected = _alternative;
+    private _easier = _choices # 0;
+    private _harder = _choices # 1;
+    if (_easier # 2 > _harder # 2) then {
+        _easier = _choices # 1;
+        _harder = _choices # 0;
     };
-    if (_heatRatio > 0.66 && {_alternative # 3 > _selected # 3}) then {
-        _selected = _alternative;
+    _selected = if (_easier # 2 == _harder # 2) then {
+        selectRandom _choices
+    } else {
+        [_easier, _harder] select (random 1 < 0.1 + 0.8 * _heatRatio)
     };
 };
 
 _selected params ["_supplierPosition", "_buyerPosition", "_baseRisk", "_finalRisk"];
 INFO_4("Route selected contract=%1 candidates=%2 baseRisk=%3 finalRisk=%4",_contractId,count _candidates,_baseRisk,_finalRisk);
-[_supplierPosition, _buyerPosition, _occupiedSites, _baseRisk, _finalRisk]
+[_supplierPosition, _buyerPosition, _clearanceSites, _baseRisk, _finalRisk]

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project name="A3UE Contraband">
     <Package name="Main">
+        <Key ID="STR_ctb_main_AcceptOffer">
+            <English>Accept</English>
+        </Key>
         <Key ID="STR_ctb_main_AddedToArsenal">
             <English>Added %1 x %2 to the faction arsenal for %3%4.</English>
         </Key>
@@ -93,6 +96,9 @@
         </Key>
         <Key ID="STR_ctb_main_ContactsAlreadyEstablished">
             <English>Contraband contacts are already established.</English>
+        </Key>
+        <Key ID="STR_ctb_main_DeclineOffer">
+            <English>Decline</English>
         </Key>
         <Key ID="STR_ctb_main_DeliveryRequirements">
             <English>Unload and drop the original shipment within 10 meters of the buyer, then speak to the buyer on foot.</English>
@@ -219,6 +225,18 @@
         </Key>
         <Key ID="STR_ctb_main_NetworkStatus">
             <English>Network status</English>
+        </Key>
+        <Key ID="STR_ctb_main_OfferDeclined">
+            <English>Contract offer declined.</English>
+        </Key>
+        <Key ID="STR_ctb_main_OfferDetails">
+            <English>%1 contract offer&lt;br/&gt;Investment: %2%3&lt;br/&gt;Sale value: %4%3&lt;br/&gt;Route risk: %5&lt;br/&gt;Network heat: %6</English>
+        </Key>
+        <Key ID="STR_ctb_main_OfferTitle">
+            <English>Contract offer</English>
+        </Key>
+        <Key ID="STR_ctb_main_OfferUnavailable">
+            <English>This contract offer is no longer available.</English>
         </Key>
         <Key ID="STR_ctb_main_Opium">
             <English>Opium</English>

@@ -25,17 +25,23 @@ if (isServer) then {
         // The Antistasi callback can run scheduled; keep save-target access atomic.
         isNil {
             private _target = A3A_saveTarget;
-            if (A3A_saveData get "startType" == "copy") then {
+            private _startType = A3A_saveData get "startType";
+            if (_startType == "copy") then {
                 A3A_saveTarget = [A3A_saveData get "serverID", A3A_saveData get "gameID", worldName];
             };
 
             private _defaultState = [false, 0, 0];
-            private _state = if (A3A_saveData get "startType" == "new") then {
+            private _state = if (_startType == "new") then {
                 +_defaultState
             } else {
                 [QGVAR(state)] call A3A_fnc_returnSavedStat
             };
             A3A_saveTarget = _target;
+            private _escrow = if (_startType in ["new", "copy"]) then {
+                []
+            } else {
+                [QGVAR(escrow)] call A3A_fnc_returnSavedStat
+            };
 
             if (isNil "_state") then {
                 _state = +_defaultState;
@@ -76,6 +82,42 @@ if (isServer) then {
             // Stage copied progression in the destination campaign without touching its source.
             [QGVAR(state), +_state] call A3A_fnc_setStatVariable;
             missionNamespace setVariable [QGVAR(enabled), _state # STATE_ENABLED_INDEX, true];
+
+            if (isNil "_escrow") then {
+                _escrow = [];
+            };
+            private _commodities = ["", "commodities"] call FUNC(config);
+            private _validCosts = (["", "order"] call FUNC(config)) apply {
+                (_commodities get _x) get "smugglingBuyPrice"
+            };
+            private _validEscrow = _escrow isEqualType [] && {
+                _escrow isEqualTo [] || {
+                    count _escrow == 2
+                    && {_escrow # 0 isEqualType ""}
+                    && {_escrow # 0 find format ["%1_", QUOTE(PREFIX)] == 0}
+                    && {_escrow # 1 isEqualType 0}
+                    && {finite (_escrow # 1)}
+                    && {_escrow # 1 > 0}
+                    && {_escrow # 1 == floor (_escrow # 1)}
+                    && {_escrow # 1 in _validCosts}
+                }
+            };
+            if (_validEscrow) then {
+                localNamespace setVariable [QGVAR(escrow), +_escrow];
+                if (_startType in ["new", "copy"]) then {
+                    [QGVAR(escrow), []] call A3A_fnc_setStatVariable;
+                };
+                if (!(_startType in ["new", "copy"]) && {count _escrow == 2}) then {
+                    [0, _escrow # 1] call A3A_fnc_resourcesFIA;
+                    localNamespace setVariable [QGVAR(escrow), []];
+                    [QGVAR(escrow), []] call A3A_fnc_setStatVariable;
+                    [] call A3A_fnc_saveLoop;
+                    INFO_2("Recovered unresolved escrow contract=%1 amount=%2",_escrow # 0,_escrow # 1);
+                };
+            } else {
+                ERROR("Invalid saved Contraband escrow; value preserved and no refund issued.");
+                localNamespace setVariable [QGVAR(escrow), []];
+            };
 
             private _heat = ["", "heat"] call FUNC(config);
             [FUNC(decayHeat), [], _heat get "decayInterval"] call CBA_fnc_waitAndExecute;

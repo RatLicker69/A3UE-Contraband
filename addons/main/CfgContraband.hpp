@@ -49,7 +49,12 @@ class CfgContraband {
         decayInterval = 720;
         maximumRoutePressure = 25;
         maximumRoutePremium = 0.20;
-        maximumHeatPremium = 0.20;
+        maximumHeatPremium = 0.08;
+    };
+
+    class Smuggling {
+        offerLifetime = 120;
+        maximumReputationPremium = 0.10;
     };
 
     class Effects {
@@ -61,24 +66,24 @@ class CfgContraband {
         };
 
         class endurance {
-            aimCoef = 0.92;
+            aimCoef = 0.95;
             animSpeedCoef = 1;
-            staminaTick = 7;
-            tick = 4;
+            staminaTick = 2;
+            tick = 5;
         };
 
         class stimulant_short {
-            aimCoef = 0.65;
-            animSpeedCoef = 1.05;
-            staminaTick = 12;
-            tick = 3;
+            aimCoef = 0.78;
+            animSpeedCoef = 1.03;
+            staminaTick = 4;
+            tick = 4;
         };
 
         class stimulant_long {
-            aimCoef = 0.72;
-            animSpeedCoef = 1.03;
-            staminaTick = 9;
-            tick = 4;
+            aimCoef = 0.84;
+            animSpeedCoef = 1.02;
+            staminaTick = 3;
+            tick = 5;
         };
 
         class painkiller_light {
@@ -96,15 +101,14 @@ class CfgContraband {
         };
 
         class brown_brown {
-            aimCoef = 0.58;
-            animSpeedCoef = 1.07;
-            staminaTick = 14;
-            tick = 3;
+            aimCoef = 0.72;
+            animSpeedCoef = 1.04;
+            staminaTick = 5;
+            tick = 4;
         };
     };
 
     // Economy/gameplay values live here. CfgWeapons only mirrors engine-required item presentation metadata.
-    // Smuggling targets roughly 45/50/55% expected gross profit for small/standard/large routes.
     class Commodities {
         class cannabis {
             displayName = CSTRING(Cannabis);

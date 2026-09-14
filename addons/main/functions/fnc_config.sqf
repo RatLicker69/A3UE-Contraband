@@ -40,6 +40,9 @@ switch (toLowerANSI _section) do {
     case "heat": {
         _cache get "heat"
     };
+    case "smuggling": {
+        _cache get "smuggling"
+    };
     case "order": {
         _cache get "order"
     };

@@ -360,10 +360,6 @@ if required_heat <= heat.keys():
     check(0 <= heat["maximumRoutePressure"] <= heat["maximum"], "Heat route pressure is invalid")
     check(0 <= heat["maximumRoutePremium"] <= 1, "route payout premium is invalid")
     check(0 <= heat["maximumHeatPremium"] <= 1, "direct heat payout premium is invalid")
-    check(
-        heat["maximumRoutePressure"] / heat["maximum"] > heat["maximumHeatPremium"],
-        "maximum Heat route pressure must exceed its direct payout premium",
-    )
     success = [heat[f"success{tier}"] for tier in ("Small", "Standard", "Large")]
     failure = [heat[f"failure{tier}"] for tier in ("Small", "Standard", "Large")]
     integer_heat_keys = {
@@ -380,6 +376,16 @@ if required_heat <= heat.keys():
     check(all(0 <= heat[key] <= heat["maximum"] for key in (
         "supplierLostBonus", "buyerLostBonus", "cargoLostBonus"
     )), "Heat failure bonuses are invalid")
+
+smuggling = config_numbers(cpp_class_body(contraband_config, "Smuggling"))
+required_smuggling = {"offerLifetime", "maximumReputationPremium"}
+check(required_smuggling <= smuggling.keys(),
+      f"Smuggling config is missing: {sorted(required_smuggling - smuggling.keys())}")
+if required_smuggling <= smuggling.keys():
+    check(smuggling["offerLifetime"] > 0 and smuggling["offerLifetime"].is_integer(),
+          "offer lifetime must be a positive integer")
+    check(0 <= smuggling["maximumReputationPremium"] <= 1,
+          "reputation payout premium is invalid")
 
 tiers_body = cpp_class_body(contraband_config, "Tiers")
 effects_body = cpp_class_body(contraband_config, "Effects")

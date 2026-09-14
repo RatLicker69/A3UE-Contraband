@@ -7,6 +7,7 @@
  * 0: Action target <OBJECT>
  * 1: Action kind <STRING> (default: "dealer")
  * 2: Contract identifier <STRING> (default: "")
+ * 3: Offer display values <ARRAY> (default: [])
  *
  * Return Value:
  * None
@@ -26,10 +27,37 @@ if (!hasInterface || {isRemoteExecuted && {remoteExecutedOwner != SERVER_OWNER_I
 params [
     ["_object", objNull, [objNull]],
     ["_kind", "dealer", [""]],
-    ["_id", "", [""]]
+    ["_id", "", [""]],
+    ["_details", [], [[]]]
 ];
 
 if (isNull _object) exitWith {};
+
+if (_kind == "offer") exitWith {
+    if (_object != player || _id == "" || count _details != 5) exitWith {};
+    _details params ["_commodity", "_cost", "_payout", "_risk", "_heat"];
+    [
+        LLSTRING(ProjectName),
+        format [LLSTRING(OfferDetails), _commodity, _cost, A3A_faction_civ get "currencySymbol", _payout, _risk, _heat]
+    ] call A3A_fnc_customHint;
+
+    private _requestFunction = QFUNC(request);
+    GVAR(offerMenu) = [
+        [LLSTRING(OfferTitle), true],
+        [
+            LLSTRING(AcceptOffer), [2], "", -5,
+            [["expression", format ["['accept',player,'%1'] remoteExecCall ['%2',%3]", _id, _requestFunction, SERVER_OWNER_ID]]],
+            "1", "1"
+        ],
+        [
+            LLSTRING(DeclineOffer), [3], "", -5,
+            [["expression", format ["['decline',player,'%1'] remoteExecCall ['%2',%3]", _id, _requestFunction, SERVER_OWNER_ID]]],
+            "1", "1"
+        ]
+    ];
+    closeDialog 0;
+    showCommandingMenu format ["#USER:%1", QGVAR(offerMenu)];
+};
 
 // Build the same menus once, including if Petros opens before the client-init callback.
 if (_kind == "commander" && {isNil QGVAR(commanderMenu)}) then {

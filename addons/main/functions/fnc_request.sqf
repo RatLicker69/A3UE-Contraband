@@ -26,7 +26,7 @@
 if (!isServer || {!isRemoteExecuted} || {isRemoteExecutedJIP}) exitWith {};
 if !(_this isEqualType [] && {count _this == 3}) exitWith {};
 if !(params [["_operation", "", [""]], ["_player", objNull, [objNull]], ["_id", "", [""]]]) exitWith {};
-if !(_operation in ["establish", "faction", "smuggling", "deliver", "status", "use", "stock"]) exitWith {};
+if !(_operation in ["establish", "faction", "smuggling", "accept", "decline", "deliver", "status", "use", "stock"]) exitWith {};
 
 private _sender = remoteExecutedOwner;
 if (
@@ -165,6 +165,7 @@ isNil {
             A3A_faction_civ get "currencySymbol",
             _contract get "reputationReward"
         ] call _reply;
+        [{[_this # 0] call FUNC(cleanup)}, [_contract]] call CBA_fnc_execNextFrame;
     };
 
     if !([_player] call A3A_fnc_isMember || _player == theBoss) exitWith {};
@@ -253,6 +254,10 @@ isNil {
             _contract getOrDefault ["payout", 0],
             _riskBand
         ] call _reply;
+    };
+
+    if (_operation in ["accept", "decline"]) exitWith {
+        [_operation, _player, _id, createHashMap, _state, _sender, _reply, _log] call FUNC(handleTradeRequest);
     };
 
     private _commodity = [_id, "commodity"] call FUNC(config);

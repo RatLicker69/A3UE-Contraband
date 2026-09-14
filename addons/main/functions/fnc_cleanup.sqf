@@ -38,6 +38,7 @@ if (_status == "") exitWith {};
 private _generationFailure = _status == CONTRACT_STATUS_GENERATING;
 private _reason = _contract getOrDefault ["failureReason", "unspecified"];
 private _result = ["FAILED", "SUCCEEDED"] select (_status == CONTRACT_STATUS_SUCCEEDED);
+private _saveRequired = false;
 
 if (_contract getOrDefault ["taskCreated", false]) then {
     [_id, QUOTE(PREFIX), _result] call A3A_fnc_taskSetState;
@@ -91,18 +92,34 @@ if (
     ];
     localNamespace setVariable [QGVAR(state), _state];
     [QGVAR(state), +_state] call A3A_fnc_setStatVariable;
-    [] call A3A_fnc_saveLoop;
+    _saveRequired = true;
 };
 
 private _refunded = false;
-if (_generationFailure) then {
-    private _refund = _contract getOrDefault ["cost", 0];
+private _escrow = localNamespace getVariable [QGVAR(escrow), []];
+private _validEscrow = _escrow isEqualType []
+    && {count _escrow == 2}
+    && {_escrow # 0 isEqualType ""}
+    && {_escrow # 0 == _id}
+    && {_escrow # 1 isEqualType 0}
+    && {finite (_escrow # 1)}
+    && {_escrow # 1 > 0}
+    && {_escrow # 1 == (_contract getOrDefault ["cost", -1])};
+if (_generationFailure && _validEscrow) then {
+    private _refund = _escrow # 1;
     if (_refund > 0) then {
         [0, _refund] call A3A_fnc_resourcesFIA;
-        [] call A3A_fnc_saveLoop;
         _refunded = true;
         INFO_3("Refund issued contract=%1 amount=%2 reason=%3",_id,_refund,_reason);
     };
+};
+if (_validEscrow) then {
+    localNamespace setVariable [QGVAR(escrow), []];
+    [QGVAR(escrow), []] call A3A_fnc_setStatVariable;
+    _saveRequired = true;
+};
+if (_saveRequired) then {
+    [] call A3A_fnc_saveLoop;
 };
 
 if (_result == "FAILED") then {
