@@ -84,6 +84,42 @@ class CfgContraband {
         wellStockedThreshold = 0.75;
     };
 
+    class Network {
+        progressThresholds[] = {1, 4, 8};
+        establishedOriginPreference = 3;
+        entrenchedOriginPreference = 6;
+        establishedInvestmentDiscount = 0.03;
+        entrenchedInvestmentDiscount = 0.05;
+        establishedStockBonus = 2;
+        entrenchedStockBonus = 4;
+        exposedBenefitMultiplier = 0.5;
+        exposedEndpointRisk = 4;
+    };
+
+    class RouteExposure {
+        maximum = 100;
+        successIncrease = 4;
+        failureIncrease = 12;
+        severeFailureBonus = 4;
+        decayInterval = 1800;
+        decayAmount = 2;
+        maximumRiskPressure = 20;
+        maximumPayoutContribution = 0.08;
+    };
+
+    class Incidents {
+        minimumHeat = 60;
+        checkInterval = 600;
+        cooldown = 3600;
+        chance = 0.15;
+        deadline = 1800;
+        minimumProgress = 4;
+        stockLoss = 3;
+        stockRecovery = 2;
+        heatSuccessReduction = 8;
+        heatFailureIncrease = 3;
+    };
+
     class Modifiers {
         class routine {
             name = CSTRING(ModifierRoutine);

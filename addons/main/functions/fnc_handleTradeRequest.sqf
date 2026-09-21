@@ -115,11 +115,21 @@ switch (_operation) do {
         private _offer = _offers # _index;
         private _riskBands = [LLSTRING(RiskLow), LLSTRING(RiskModerate), LLSTRING(RiskHigh), LLSTRING(RiskExtreme)];
         private _heatBands = [LLSTRING(HeatCold), LLSTRING(HeatWarm), LLSTRING(HeatHot), LLSTRING(HeatCritical)];
+        private _maturity = [LLSTRING(MaturityNone), LLSTRING(MaturityContact), LLSTRING(MaturityEstablished), LLSTRING(MaturityEntrenched)];
+        private _exposureBands = [LLSTRING(ExposureFresh), LLSTRING(ExposureKnown), LLSTRING(ExposureCompromised), LLSTRING(ExposureBurned)];
+        private _originName = _offer getOrDefault ["originName", LLSTRING(UnknownArea)];
+        private _destinationName = _offer getOrDefault ["destinationName", LLSTRING(UnknownArea)];
+        if (_offer getOrDefault ["originExposed", false]) then {_originName = format [LLSTRING(AreaExposed), _originName]};
+        if (_offer getOrDefault ["destinationExposed", false]) then {_destinationName = format [LLSTRING(AreaExposed), _destinationName]};
         [_player, "offer", _id, [
             _offer get "commodityName", _offer get "cost", _offer get "payout",
             _riskBands # ((floor ((_offer get "finalRisk") / 25)) min 3),
             _heatBands # ((floor ((_offer get "heatAtCreation") / 25)) min 3),
-            _offer get "modifierName", ceil ((_offer get "duration") / 60)
+            _offer get "modifierName", ceil ((_offer get "duration") / 60),
+            _originName, _destinationName,
+            _maturity # (_offer getOrDefault ["supplierLevel", 0]),
+            _maturity # (_offer getOrDefault ["distributorLevel", 0]),
+            _exposureBands # ((floor ((_offer getOrDefault ["routeExposure", 0]) / 25)) min 3)
         ]] remoteExecCall [QFUNC(actions), _sender];
     };
     case "decline": {

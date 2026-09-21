@@ -45,13 +45,17 @@ if (_kind == "board") exitWith {
 };
 
 if (_kind == "offer") exitWith {
-    if (_object != player || _id == "" || count _details != 7) exitWith {};
-    _details params ["_commodity", "_cost", "_payout", "_risk", "_heat", "_modifier", "_minutes"];
+    if (_object != player || _id == "" || count _details != 12) exitWith {};
+    _details params [
+        "_commodity", "_cost", "_payout", "_risk", "_heat", "_modifier", "_minutes",
+        "_origin", "_destination", "_supplierMaturity", "_distributorMaturity", "_exposure"
+    ];
     [
         LLSTRING(ProjectName),
         format [
             LLSTRING(OfferDetails), _commodity, _cost, A3A_faction_civ get "currencySymbol",
-            _payout, _risk, _heat, _modifier, _minutes
+            _payout, _risk, _heat, _modifier, _minutes,
+            _origin, _destination, _supplierMaturity, _distributorMaturity, _exposure
         ]
     ] call A3A_fnc_customHint;
 
@@ -194,6 +198,21 @@ switch (_kind) do {
             true,
             "",
             "alive _target && {vehicle _this == _this} && {isNull attachedTo _target} && {isNull ropeAttachedTo _target} && {!(call A3A_fnc_isCarrying)}",
+            ACTION_DISTANCE
+        ]);
+    };
+    case "recovery": {
+        _actions pushBack (_object addAction [
+            LLSTRING(RecoverStash),
+            {
+                ["recover", _this # 1, _this # 3] remoteExecCall [QFUNC(request), SERVER_OWNER_ID];
+            },
+            _id,
+            ACTION_PRIORITY,
+            true,
+            true,
+            "",
+            "alive _target && {alive _this} && {side group _this == teamPlayer}",
             ACTION_DISTANCE
         ]);
     };

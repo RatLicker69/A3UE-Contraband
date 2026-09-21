@@ -109,40 +109,8 @@ isNil {
 };
 if (isNull _crate) exitWith {"shipment crate creation failed" call _fail};
 
-_contract set ["crateKey", (str _crate splitString ":") joinString ""];
-clearWeaponCargoGlobal _crate;
-clearMagazineCargoGlobal _crate;
-clearItemCargoGlobal _crate;
-clearBackpackCargoGlobal _crate;
-_crate lockInventory true;
+[_crate, _contract, QGVAR(contract)] call FUNC(prepareCargo);
 INFO_2("Crate created contract=%1 position=%2",_id,getPosWorld _crate);
-
-// Preserve the transport reference before a deleted object becomes objNull.
-_crate addEventHandler ["Deleted", {
-    params ["_crate"];
-
-    private _contract = localNamespace getVariable [QGVAR(contract), createHashMap];
-    if (_crate != _contract getOrDefault ["crate", objNull]) exitWith {};
-
-    private _transport = attachedTo _crate;
-    if (isNull _transport) then {
-        _transport = (vehicles select {
-            (_x getVariable ["Cargo", []]) findIf {(_x # 0) == _crate} != -1
-        }) param [0, objNull];
-    };
-    _contract set ["transport", _transport];
-
-    if (
-        !isNull _transport
-        && {!(_transport isKindOf "CAManBase")}
-        && {(_transport getVariable ["Cargo", []]) findIf {(_x # 0) == _crate} != -1}
-        && {!(_transport getVariable ["LoadingCargo", false])}
-    ) then {
-        private _baseMass = _transport getVariable ["default_mass", getMass _transport];
-        [_transport, ((getMass _transport) - getMass _crate) max _baseMass] remoteExecCall ["setMass", _transport];
-        _contract set ["massRemoved", true];
-    };
-}];
 
 private _duration = _contract getOrDefault ["duration", 0];
 if (_duration <= 0) exitWith {"shipment duration unavailable" call _fail};

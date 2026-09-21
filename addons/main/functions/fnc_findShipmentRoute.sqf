@@ -1,14 +1,14 @@
 #include "../script_component.hpp"
 /*
  * Author: Bobby
- * Finds separated supplier and buyer positions for a smuggling contract.
+ * Finds a physical route and snapshots its Antistasi endpoints and risk components.
  *
  * Arguments:
- * 0: Contract <HASHMAP>
+ * 0: Contract context <HASHMAP>
  * 1: Headquarters position <ARRAY>
  *
  * Return Value:
- * Supplier position, buyer position, occupied-site markers, base risk, and final risk; empty on failure <ARRAY>
+ * Route snapshot; empty on failure <ARRAY>
  *
  * Example:
  * [_contract, getPosWorld mapX] call FUNC(findShipmentRoute)
@@ -36,6 +36,10 @@ params [
     ["_hqPosition", [0, 0, 0], [[]], 3]
 ];
 
+private _network = localNamespace getVariable [QGVAR(network), []];
+private _routes = localNamespace getVariable [QGVAR(routeExposure), []];
+private _networkConfig = ["", "network"] call FUNC(config);
+private _routeConfig = ["", "routeExposure"] call FUNC(config);
 private _towns = (citiesX - destroyedSites) select {
     private _position = markerPos _x;
     _position isNotEqualTo [0, 0, 0]
@@ -47,9 +51,13 @@ private _sites = switch (_contract get "tier") do {
     default {citiesX};
 };
 private _anchors = (_sites - destroyedSites) select {
-    sidesX getVariable [_x, sideUnknown] in [Occupants, Invaders]
-    && {markerPos _x distance2D _hqPosition <= distanceMission + MISSION_DISTANCE_MARGIN}
-    && {markerPos _x isNotEqualTo [0, 0, 0]}
+    private _marker = _x;
+    private _networkIndex = _network findIf {_x # NETWORK_LOCATION_INDEX == _marker};
+    private _knownSupplier = _networkIndex != -1
+        && {(_network # _networkIndex) # NETWORK_SUPPLIER_PROGRESS_INDEX > 0};
+    (sidesX getVariable [_marker, sideUnknown] in [Occupants, Invaders] || _knownSupplier)
+    && {markerPos _marker distance2D _hqPosition <= distanceMission + MISSION_DISTANCE_MARGIN}
+    && {markerPos _marker isNotEqualTo [0, 0, 0]}
 };
 private _clearanceSites = (
     outposts + controlsX + seaports + milbases + airportsX
@@ -81,118 +89,106 @@ INFO_3("Candidates contract=%1 anchors=%2 towns=%3",_contractId,count _anchors,c
 private _candidates = [];
 {
     if (count _candidates >= MAX_CANDIDATES) exitWith {};
-
-    private _origin = markerPos _x;
-    private _radius = [_x] call A3A_fnc_sizeMarker;
+    private _originId = _x;
+    private _origin = markerPos _originId;
+    private _radius = [_originId] call A3A_fnc_sizeMarker;
     private _supplierPosition = [
-        _origin,
-        _radius + SUPPLIER_MIN_OFFSET,
-        _radius + SUPPLIER_MAX_OFFSET,
-        SAFE_POSITION_OBJECT_DISTANCE,
-        0,
-        SAFE_POSITION_GRADIENT,
-        0,
-        [],
+        _origin, _radius + SUPPLIER_MIN_OFFSET, _radius + SUPPLIER_MAX_OFFSET,
+        SAFE_POSITION_OBJECT_DISTANCE, 0, SAFE_POSITION_GRADIENT, 0, [],
         [[0, 0, 0], [0, 0, 0]]
     ] call BIS_fnc_findSafePos;
     if (
-        _supplierPosition isEqualTo [0, 0, 0]
-        || {surfaceIsWater _supplierPosition}
+        _supplierPosition isEqualTo [0, 0, 0] || {surfaceIsWater _supplierPosition}
         || {!([_supplierPosition] call _outsideOccupiedSites)}
     ) then {continue};
 
     private _buyers = _towns select {
-        markerPos _x distance2D _supplierPosition >= MINIMUM_ROUTE_DISTANCE + BUYER_DISTANCE_MARGIN
+        _x != _originId && {markerPos _x distance2D _supplierPosition >= MINIMUM_ROUTE_DISTANCE + BUYER_DISTANCE_MARGIN}
     };
     if (_buyers isEqualTo []) then {continue};
-
+    private _destinationId = selectRandom _buyers;
     private _buyerPosition = [
-        markerPos selectRandom _buyers,
-        BUYER_MIN_OFFSET,
-        BUYER_MAX_OFFSET,
-        SAFE_POSITION_OBJECT_DISTANCE,
-        0,
-        SAFE_POSITION_GRADIENT,
-        0,
-        [],
+        markerPos _destinationId, BUYER_MIN_OFFSET, BUYER_MAX_OFFSET,
+        SAFE_POSITION_OBJECT_DISTANCE, 0, SAFE_POSITION_GRADIENT, 0, [],
         [[0, 0, 0], [0, 0, 0]]
     ] call BIS_fnc_findSafePos;
     if (
-        _buyerPosition isEqualTo [0, 0, 0]
-        || {surfaceIsWater _buyerPosition}
+        _buyerPosition isEqualTo [0, 0, 0] || {surfaceIsWater _buyerPosition}
         || {!([_buyerPosition] call _outsideOccupiedSites)}
         || {_supplierPosition distance2D _buyerPosition < MINIMUM_ROUTE_DISTANCE}
     ) then {continue};
 
-    private _pair = [_supplierPosition, _buyerPosition];
-    private _roadAccessible = _pair findIf {
+    private _roadAccessible = [_supplierPosition, _buyerPosition] findIf {
         (_x nearRoads ROAD_SEARCH_RADIUS) findIf {roadsConnectedTo _x isNotEqualTo []} == -1
     } == -1;
-
     private _routeDistance = _supplierPosition distance2D _buyerPosition;
     private _distanceRisk = linearConversion [
-        MINIMUM_ROUTE_DISTANCE,
-        MINIMUM_ROUTE_DISTANCE + (distanceMission max 3000),
-        _routeDistance,
-        10,
-        35,
-        true
+        MINIMUM_ROUTE_DISTANCE, MINIMUM_ROUTE_DISTANCE + (distanceMission max 3000),
+        _routeDistance, 10, 35, true
     ];
     private _tierRisk = switch (_tierKey) do {
         case "standard": {12};
         case "large": {20};
         default {5};
     };
-
     private _enemyRisk = 0;
     if (_riskSites isNotEqualTo []) then {
         private _direction = _buyerPosition vectorDiff _supplierPosition;
-        private _samples = [
-            _supplierPosition,
-            _supplierPosition vectorAdd (_direction vectorMultiply 0.5),
-            _buyerPosition
-        ];
+        private _samples = [_supplierPosition, _supplierPosition vectorAdd (_direction vectorMultiply 0.5), _buyerPosition];
         private _nearestEnemy = 1e10;
         {
             private _sitePosition = markerPos _x;
-            {
-                _nearestEnemy = _nearestEnemy min (_x distance2D _sitePosition);
-            } forEach _samples;
+            {_nearestEnemy = _nearestEnemy min (_x distance2D _sitePosition)} forEach _samples;
         } forEach _riskSites;
-        _enemyRisk = linearConversion [
-            ENEMY_EXPOSURE_NEAR,
-            ENEMY_EXPOSURE_FAR,
-            _nearestEnemy,
-            30,
-            0,
-            true
-        ];
+        _enemyRisk = linearConversion [ENEMY_EXPOSURE_NEAR, ENEMY_EXPOSURE_FAR, _nearestEnemy, 30, 0, true];
     };
 
+    private _originState = [_originId] call FUNC(locationState);
+    private _destinationState = [_destinationId] call FUNC(locationState);
+    private _networkIndex = _network findIf {_x # NETWORK_LOCATION_INDEX == _originId};
+    private _supplierProgress = if (_networkIndex == -1) then {0} else {
+        (_network # _networkIndex) # NETWORK_SUPPLIER_PROGRESS_INDEX
+    };
+    _networkIndex = _network findIf {_x # NETWORK_LOCATION_INDEX == _destinationId};
+    private _distributorProgress = if (_networkIndex == -1) then {0} else {
+        (_network # _networkIndex) # NETWORK_DISTRIBUTOR_PROGRESS_INDEX
+    };
+    private _supplierLevel = [_supplierProgress] call FUNC(networkLevel);
+    private _distributorLevel = [_distributorProgress] call FUNC(networkLevel);
+    private _routeIndex = _routes findIf {
+        _x # ROUTE_ORIGIN_INDEX == _originId && {_x # ROUTE_DESTINATION_INDEX == _destinationId}
+    };
+    private _exposure = if (_routeIndex == -1) then {0} else {(_routes # _routeIndex) # ROUTE_EXPOSURE_INDEX};
+    private _exposurePressure = (_exposure / (_routeConfig get "maximum")) * (_routeConfig get "maximumRiskPressure");
+    private _endpointRisk = ({_x} count [_originState # 4, _destinationState # 4]) * (_networkConfig get "exposedEndpointRisk");
     private _baseRisk = round ((_distanceRisk + _enemyRisk + _tierRisk + ([15, 0] select _roadAccessible)) min 100);
     private _heatPressure = _heatRatio * (_heatConfig get "maximumRoutePressure");
-    private _finalRisk = round ((_baseRisk + _heatPressure) min 100);
-    _candidates pushBack [_supplierPosition, _buyerPosition, _baseRisk, _finalRisk];
+    private _finalRisk = round ((_baseRisk + _exposurePressure + _endpointRisk + _heatPressure) min 100);
+    private _preference = switch (_supplierLevel) do {
+        case 2: {_networkConfig get "establishedOriginPreference"};
+        case 3: {_networkConfig get "entrenchedOriginPreference"};
+        default {0};
+    };
+    if (_originState # 4) then {_preference = _preference * (_networkConfig get "exposedBenefitMultiplier")};
+    _candidates pushBack [
+        _supplierPosition, _buyerPosition, _clearanceSites, _originId, _destinationId,
+        _baseRisk, _exposure, round _exposurePressure, _finalRisk,
+        _supplierLevel, _distributorLevel, _originState # 4, _destinationState # 4,
+        _originState # 1, _destinationState # 1, _finalRisk - _preference
+    ];
 } forEach ((_anchors call BIS_fnc_arrayShuffle) select [0, MAX_ANCHORS]);
 
 if (_candidates isEqualTo []) exitWith {[]};
-
 private _selected = selectRandom _candidates;
 if (count _candidates > 1) then {
     private _choices = (_candidates call BIS_fnc_arrayShuffle) select [0, 2];
     private _easier = _choices # 0;
     private _harder = _choices # 1;
-    if (_easier # 2 > _harder # 2) then {
-        _easier = _choices # 1;
-        _harder = _choices # 0;
-    };
-    _selected = if (_easier # 2 == _harder # 2) then {
-        selectRandom _choices
-    } else {
+    if (_easier # 15 > _harder # 15) then {private _swap = _easier; _easier = _harder; _harder = _swap};
+    _selected = if (_easier # 15 == _harder # 15) then {selectRandom _choices} else {
         [_easier, _harder] select (random 1 < _hardRouteChance)
     };
 };
-
-_selected params ["_supplierPosition", "_buyerPosition", "_baseRisk", "_finalRisk"];
-INFO_4("Route selected contract=%1 candidates=%2 baseRisk=%3 finalRisk=%4",_contractId,count _candidates,_baseRisk,_finalRisk);
-[_supplierPosition, _buyerPosition, _clearanceSites, _baseRisk, _finalRisk]
+_selected deleteAt 15;
+INFO_4("Route selected contract=%1 origin=%2 destination=%3 risk=%4",_contractId,_selected # 3,_selected # 4,_selected # 8);
+_selected

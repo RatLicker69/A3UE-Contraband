@@ -4,7 +4,7 @@ Run `smoke.sqf` on the dedicated server and one connected client after Antistasi
 
 The smoke check verifies the packaged ACE request/callback wiring without consuming items. Verify actual networking and effects with the substance-use rows below.
 
-For shipment tests, run `watch_contract.sqf` on the server before funding the shipment. Valid transitions are `GENERATING -> ACTIVE -> SUCCEEDED -> CLEANUP` or `GENERATING/ACTIVE -> CLEANUP`. The watcher also checks accepted route, market, stock, modifier, duration, and payout snapshots.
+For shipment tests, run `watch_contract.sqf` on the server before funding the shipment. Valid transitions are `GENERATING -> ACTIVE -> SUCCEEDED -> CLEANUP` or `GENERATING/ACTIVE -> CLEANUP`. The watcher also checks accepted endpoint IDs, route exposure, market, stock, modifier, duration, and payout snapshots. Run `watch_incident.sqf` before provoking a recovery incident; it checks the equivalent lifecycle and physical stash snapshot.
 
 ## Manual checks
 
@@ -50,6 +50,16 @@ For shipment tests, run `watch_contract.sqf` on the server before funding the sh
 | Quiet modifier | Compare quiet and routine offers/routes and complete or fail one. | Quiet biases safer, pays less, and reduces resulting heat as configured. |
 | Tier deadlines | Inspect and accept small, standard, and large offers, including non-routine modifiers. | Accepted durations derive from the configured tier deadline and modifier; task text shows the same minute limit. |
 | Network status | Inspect status with and without an active contract and under varied demand/stock. | The native hint remains concise and readable while showing reputation, heat, offer count, market extremes, low stock, and current contract details. |
+| Network progression | Start with empty `ctb_network`; complete the same endpoint pair once, four times, and eight times, then separately fail and invoke cleanup twice. | Supplier/distributor roles progress deterministically through Contact, Established, and Entrenched; failure creates nothing and duplicate cleanup adds nothing. |
+| Network persistence/copy | Save and restart with network/route records, load an old save without them, copy the campaign, then inject malformed/duplicate/foreign-marker records in a disposable save. | Valid compact records survive restart/copy; missing values become empty; malformed, duplicate, and unavailable-location data is safely sanitized without rewards. |
+| Territory response | Develop a relationship, switch its Antistasi owner between rebels and an enemy, then recapture it. | The same record remains; benefits are full when secured, reduced when exposed, and return after recapture. |
+| Route memory | Complete and fail the same corridor, including a severe cargo loss; generate comparable offers, then accelerate decay to zero. | Success adds the small configured amount, failure adds more, severe loss adds its bonus, risk/selection respond, exposure clamps at 100, and zero records are pruned. |
+| Immutable endpoint snapshot | Accept an offer, then change territory and mutate the persistent route record. | The contract retains its displayed origin, destination, exposure, component risks, benefits, investment, and payout. |
+| Incident eligibility/exclusion | Test below minimum heat, with no exposed developed relationship, during a shipment, and then at high heat with one valid exposed relationship after cooldown. | Only the last case can create one incident; shipment and incident state never overlap. |
+| Incident physical recovery | Run `watch_incident.sqf`, load/move the stash with Logistics, try a copied crate, then unload the original within 10 m of Petros and report within 5 m. | The copied crate is rejected; the original completes once, preserves the relationship, applies configured stock/heat recovery once, and cleans task/actions/JIP/cargo. |
+| Incident failure | In separate runs, time out and destroy a loaded stash while recording both roles and unrelated records. | Only the threatened role falls exactly one maturity level, stock loss and heat penalty apply once, zero is the floor, and unrelated relationships do not change. |
+| Incident multiplayer/JIP | Join during ACTIVE and have two players submit recovery together. | JIP receives crate and Petros interactions; only one request resolves state and no reward, stock, heat, or cleanup replays. |
+| Incident Logistics cleanup | Resolve/fail incidents with the stash unloaded, loaded, deleted while loaded, and with stale `LoadingCargo=true`. | Cargo list, nodes, seats/turrets, mass, locks, actions and JIP keys recover; the 15-second guard prevents deadlock. |
 | Logistics cleanup, unloaded | End a shipment with the crate unloaded. | Crate, actions, JIP keys, task, and contacts are removed. |
 | Logistics cleanup, loaded | Load the crate into an Antistasi vehicle, then force cleanup. | Cargo state, seats/turrets, mass, locks, and unload actions are restored. |
 | Stuck `LoadingCargo` | Leave `LoadingCargo=true` during cleanup. | Cleanup waits no more than about 15 seconds, logs the timeout, then finishes. |

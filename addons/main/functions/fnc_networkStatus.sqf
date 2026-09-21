@@ -63,11 +63,31 @@ private _board = localNamespace getVariable [QGVAR(offerBoard), createHashMap];
 private _offerCount = [count (_board getOrDefault ["offers", []]), 0] select (
     serverTime >= (_board getOrDefault ["expires", 0])
 );
+private _network = localNamespace getVariable [QGVAR(network), []];
+private _established = 0;
+private _exposed = 0;
+{
+    if ([_x # NETWORK_SUPPLIER_PROGRESS_INDEX] call FUNC(networkLevel) >= 2) then {_established = _established + 1};
+    if ([_x # NETWORK_DISTRIBUTOR_PROGRESS_INDEX] call FUNC(networkLevel) >= 2) then {_established = _established + 1};
+    if (([_x # NETWORK_LOCATION_INDEX] call FUNC(locationState)) # 4) then {_exposed = _exposed + 1};
+} forEach _network;
+private _routes = localNamespace getVariable [QGVAR(routeExposure), []];
+private _maximumExposure = 0;
+{_maximumExposure = _maximumExposure max (_x # ROUTE_EXPOSURE_INDEX)} forEach _routes;
+private _exposureBands = [LLSTRING(ExposureFresh), LLSTRING(ExposureKnown), LLSTRING(ExposureCompromised), LLSTRING(ExposureBurned)];
+private _routeBand = _exposureBands # ((floor (_maximumExposure / 25)) min 3);
+private _incident = localNamespace getVariable [QGVAR(incident), createHashMap];
+private _incidentSummary = if (count _incident == 0) then {""} else {
+    format [LLSTRING(StatusIncident), _incident getOrDefault ["locationName", LLSTRING(UnknownArea)]]
+};
+private _networkSummary = format [
+    LLSTRING(StatusNetwork), count _network, _established, _exposed, _routeBand, _incidentSummary
+];
 private _summary = [
     _state # STATE_REPUTATION_INDEX, _heatBand, _offerCount,
     (_commodities get (_order # _strongIndex)) get "displayName", _strongest call _demandBand,
     (_commodities get (_order # _weakIndex)) get "displayName", _weakest call _demandBand,
-    _stockSummary
+    _stockSummary, _networkSummary
 ];
 
 private _contract = localNamespace getVariable [QGVAR(contract), createHashMap];
@@ -83,5 +103,7 @@ format ([LLSTRING(StatusContract)] + _summary + [
     _contract getOrDefault ["status", LLSTRING(Unknown)],
     _contract getOrDefault ["modifierName", LLSTRING(ModifierRoutine)],
     _contract getOrDefault ["payout", 0], A3A_faction_civ get "currencySymbol", _riskBand,
-    [_stock # _commodityIndex, _commodity get "networkStockMax"] call _stockBand
+    [_stock # _commodityIndex, _commodity get "networkStockMax"] call _stockBand,
+    _contract getOrDefault ["originName", LLSTRING(UnknownArea)],
+    _contract getOrDefault ["destinationName", LLSTRING(UnknownArea)]
 ]) call _reply;

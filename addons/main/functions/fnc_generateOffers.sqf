@@ -27,7 +27,11 @@ params [
     ["_log", {}, [{}]]
 ];
 
-if (QUOTE(PREFIX) in A3A_activeTasks || {!isNil {localNamespace getVariable QGVAR(contract)}}) exitWith {
+if (
+    QUOTE(PREFIX) in A3A_activeTasks
+    || {!isNil {localNamespace getVariable QGVAR(contract)}}
+    || {!isNil {localNamespace getVariable QGVAR(incident)}}
+) exitWith {
     LLSTRING(ShipmentAlreadyActive) call _reply;
 };
 
@@ -43,6 +47,8 @@ if (count _board == 0) then {
     private _modifiers = ["", "modifiers"] call FUNC(config);
     private _marketConfig = ["", "market"] call FUNC(config);
     private _heatConfig = ["", "heat"] call FUNC(config);
+    private _networkConfig = ["", "network"] call FUNC(config);
+    private _routeConfig = ["", "routeExposure"] call FUNC(config);
     private _market = localNamespace getVariable [QGVAR(market), []];
     private _stock = localNamespace getVariable [QGVAR(stock), []];
     private _reputation = _state # STATE_REPUTATION_INDEX;
@@ -84,7 +90,12 @@ if (count _board == 0) then {
         ];
         private _route = [_routeContext, _hqPosition] call FUNC(findShipmentRoute);
         if (_route isEqualTo []) then {continue};
-        _route params ["_supplierPosition", "_buyerPosition", "_occupiedSites", "_baseRouteRisk", "_finalRisk"];
+        _route params [
+            "_supplierPosition", "_buyerPosition", "_occupiedSites", "_originId", "_destinationId",
+            "_baseRouteRisk", "_routeExposure", "_exposurePressure", "_finalRisk",
+            "_supplierLevel", "_distributorLevel", "_originExposed", "_destinationExposed",
+            "_originName", "_destinationName"
+        ];
 
         private _index = _order find _commodityId;
         private _demand = _market # _index;
@@ -97,18 +108,40 @@ if (count _board == 0) then {
             _commodity get "smugglingSellMax"
         ];
         private _routePremium = (_baseRouteRisk / (_heatConfig get "maximum")) * (_heatConfig get "maximumRoutePremium");
+        private _exposurePremium = (_routeExposure / (_routeConfig get "maximum"))
+            * (_routeConfig get "maximumPayoutContribution");
         private _heatPremium = _heatRatio * (_heatConfig get "maximumHeatPremium");
         private _reputationPremium = _reputationRatio * (_offersConfig get "maximumReputationPremium");
         private _payout = round (_basePayout * (1 + _routePremium) * _demandMultiplier
-            * (1 + _heatPremium) * (1 + _reputationPremium) * (_modifier get "payoutMultiplier"));
+            * (1 + _exposurePremium) * (1 + _heatPremium) * (1 + _reputationPremium)
+            * (_modifier get "payoutMultiplier"));
+        private _discount = switch (_supplierLevel) do {
+            case 2: {_networkConfig get "establishedInvestmentDiscount"};
+            case 3: {_networkConfig get "entrenchedInvestmentDiscount"};
+            default {0};
+        };
+        if (_originExposed) then {_discount = _discount * (_networkConfig get "exposedBenefitMultiplier")};
+        private _cost = round ((_commodity get "smugglingBuyPrice") * (1 - _discount));
+        private _stockBonus = switch (_distributorLevel) do {
+            case 2: {_networkConfig get "establishedStockBonus"};
+            case 3: {_networkConfig get "entrenchedStockBonus"};
+            default {0};
+        };
+        if (_destinationExposed) then {_stockBonus = round (_stockBonus * (_networkConfig get "exposedBenefitMultiplier"))};
         private _duration = round ((_tier get "deadline") * (_modifier get "deadlineMultiplier"));
         _offers pushBack createHashMapFromArray [
             ["id", _offerId], ["commodityId", _commodityId], ["commodityName", _commodity get "displayName"],
             ["created", _created], ["expires", _expires],
-            ["tier", _tierId], ["tierName", _tier get "name"], ["cost", _commodity get "smugglingBuyPrice"],
+            ["tier", _tierId], ["tierName", _tier get "name"], ["cost", _cost],
             ["payout", _payout], ["heatAtCreation", _heat], ["reputationAtCreation", _reputation],
             ["demandAtCreation", _demand], ["stockAtCreation", _stock # _index], ["baseRouteRisk", _baseRouteRisk],
             ["finalRisk", _finalRisk], ["supplierPosition", _supplierPosition], ["buyerPosition", _buyerPosition],
+            ["originId", _originId], ["destinationId", _destinationId],
+            ["originName", _originName], ["destinationName", _destinationName],
+            ["supplierLevel", _supplierLevel], ["distributorLevel", _distributorLevel],
+            ["originExposed", _originExposed], ["destinationExposed", _destinationExposed],
+            ["routeExposure", _routeExposure], ["exposurePressure", _exposurePressure],
+            ["stockBonus", _stockBonus],
             ["occupiedSites", _occupiedSites], ["modifier", _modifierId], ["modifierName", _modifier get "name"],
             ["heatMultiplier", _modifier get "heatMultiplier"], ["fragileDamage", _modifier get "fragileDamage"],
             ["duration", _duration], ["reputationReward", _tier get "repReward"], ["reputationPenalty", _tier get "repPenalty"]

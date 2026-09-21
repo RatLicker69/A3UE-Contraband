@@ -26,7 +26,7 @@
 if (!isServer || {!isRemoteExecuted} || {isRemoteExecutedJIP}) exitWith {};
 if !(_this isEqualType [] && {count _this == 3}) exitWith {};
 if !(params [["_operation", "", [""]], ["_player", objNull, [objNull]], ["_id", "", [""]]]) exitWith {};
-if !(_operation in ["establish", "faction", "smuggling", "inspect", "accept", "decline", "deliver", "status", "use", "stock"]) exitWith {};
+if !(_operation in ["establish", "faction", "smuggling", "inspect", "accept", "decline", "deliver", "recover", "status", "use", "stock"]) exitWith {};
 
 private _sender = remoteExecutedOwner;
 if (
@@ -174,6 +174,28 @@ isNil {
             _contract get "reputationReward"
         ] call _reply;
         [{[_this # 0] call FUNC(cleanup)}, [_contract]] call CBA_fnc_execNextFrame;
+    };
+
+    if (_operation == "recover") exitWith {
+        private _incident = localNamespace getVariable [QGVAR(incident), createHashMap];
+        if (
+            _incident getOrDefault ["status", ""] != INCIDENT_STATUS_ACTIVE
+            || {_id != _incident getOrDefault ["id", ""]}
+        ) exitWith {LLSTRING(IncidentNoLongerAvailable) call _reply};
+        private _crate = _incident getOrDefault ["crate", objNull];
+        if (
+            isNull petros || {!alive petros} || {leader group petros != petros}
+            || {isNull _crate} || {!alive _crate}
+            || {serverTime >= _incident getOrDefault ["deadline", 0]}
+            || {_player distance petros > BUYER_DISTANCE}
+            || {_crate distance petros > CRATE_DELIVERY_DISTANCE}
+            || {!isNull attachedTo _crate} || {!isNull ropeAttachedTo _crate}
+            || {isObjectHidden _crate} || {!simulationEnabled _crate}
+        ) exitWith {LLSTRING(IncidentRecoveryRequirements) call _reply};
+        _incident set ["status", INCIDENT_STATUS_SUCCEEDED];
+        LLSTRING(IncidentRecoveryAccepted) call _reply;
+        INFO_2("Incident recovered incident=%1 player=%2",_id,getPlayerUID _player);
+        [{[_this # 0] call FUNC(finalizeIncident)}, [_incident]] call CBA_fnc_execNextFrame;
     };
 
     if !([_player] call A3A_fnc_isMember || _player == theBoss) exitWith {};

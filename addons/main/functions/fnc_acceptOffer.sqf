@@ -34,7 +34,11 @@ if (serverTime >= (_board getOrDefault ["expires", 0]) || {_index == -1}) exitWi
     localNamespace setVariable [QGVAR(offerBoard), nil];
     LLSTRING(OfferUnavailable) call _reply;
 };
-if (QUOTE(PREFIX) in A3A_activeTasks || {!isNil {localNamespace getVariable QGVAR(contract)}}) exitWith {
+if (
+    QUOTE(PREFIX) in A3A_activeTasks
+    || {!isNil {localNamespace getVariable QGVAR(contract)}}
+    || {!isNil {localNamespace getVariable QGVAR(incident)}}
+) exitWith {
     localNamespace setVariable [QGVAR(offerBoard), nil];
     LLSTRING(ShipmentAlreadyActive) call _reply;
 };
@@ -56,7 +60,9 @@ private _valid = count _tier > 0
     && {count _modifier > 0}
     && {count (_offer getOrDefault ["supplierPosition", []]) >= 2}
     && {count (_offer getOrDefault ["buyerPosition", []]) >= 2}
-    && {_offer getOrDefault ["occupiedSites", []] isEqualType []};
+    && {_offer getOrDefault ["occupiedSites", []] isEqualType []}
+    && {([_offer getOrDefault ["originId", ""]] call FUNC(locationState)) # 0}
+    && {([_offer getOrDefault ["destinationId", ""]] call FUNC(locationState)) # 0};
 if (!_valid) exitWith {
     localNamespace setVariable [QGVAR(offerBoard), nil];
     ERROR("Invalid server offer rejected.");
@@ -76,7 +82,13 @@ private _contract = createHashMapFromArray [
     ["heatAtCreation", _offer get "heatAtCreation"], ["reputationAtCreation", _offer get "reputationAtCreation"],
     ["demandAtCreation", _offer get "demandAtCreation"], ["stockAtCreation", _offer get "stockAtCreation"],
     ["baseRouteRisk", _offer get "baseRouteRisk"], ["finalRisk", _offer get "finalRisk"],
+    ["routeExposure", _offer get "routeExposure"], ["exposurePressure", _offer get "exposurePressure"],
     ["supplierPosition", _offer get "supplierPosition"], ["buyerPosition", _offer get "buyerPosition"],
+    ["originId", _offer get "originId"], ["destinationId", _offer get "destinationId"],
+    ["originName", _offer get "originName"], ["destinationName", _offer get "destinationName"],
+    ["supplierLevel", _offer get "supplierLevel"], ["distributorLevel", _offer get "distributorLevel"],
+    ["originExposed", _offer get "originExposed"], ["destinationExposed", _offer get "destinationExposed"],
+    ["stockBonus", _offer get "stockBonus"],
     ["occupiedSites", _offer get "occupiedSites"], ["modifier", _offer get "modifier"],
     ["modifierName", _offer get "modifierName"], ["heatMultiplier", _offer get "heatMultiplier"],
     ["fragileDamage", _offer get "fragileDamage"], ["duration", _offer get "duration"],

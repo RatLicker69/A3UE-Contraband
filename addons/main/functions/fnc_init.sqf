@@ -33,9 +33,7 @@ if (isServer) then {
             private _order = ["", "order"] call FUNC(config);
             private _commodities = ["", "commodities"] call FUNC(config);
             private _marketConfig = ["", "market"] call FUNC(config);
-            private _defaultState = [false, 0, 0];
-            private _defaultMarket = _order apply {_marketConfig get "neutral"};
-            private _defaultStock = _order apply {(_commodities get _x) get "networkStockStart"};
+            private _defaultState = [false, 0, 0]; private _defaultMarket = _order apply {_marketConfig get "neutral"}; private _defaultStock = _order apply {(_commodities get _x) get "networkStockStart"};
             private _state = if (_startType == "new") then {
                 +_defaultState
             } else {
@@ -47,6 +45,7 @@ if (isServer) then {
             private _stock = if (_startType == "new") then {+_defaultStock} else {
                 [QGVAR(stock)] call A3A_fnc_returnSavedStat
             };
+            private _network = if (_startType == "new") then {[]} else {[QGVAR(network)] call A3A_fnc_returnSavedStat}; private _routes = if (_startType == "new") then {[]} else {[QGVAR(routeExposure)] call A3A_fnc_returnSavedStat};
             A3A_saveTarget = _target;
             private _escrow = if (_startType in ["new", "copy"]) then {
                 []
@@ -127,12 +126,16 @@ if (isServer) then {
             localNamespace setVariable [QGVAR(stock), +_stock];
             [QGVAR(stock), +_stock] call A3A_fnc_setStatVariable;
 
+            if (isNil "_network" || {!(_network isEqualType [])}) then {_network = []}; if (isNil "_routes" || {!(_routes isEqualType [])}) then {_routes = []};
+            private _networkState = [_network, _routes] call FUNC(validateNetworkState); _network = _networkState # 0; _routes = _networkState # 1;
+            localNamespace setVariable [QGVAR(network), +_network]; [QGVAR(network), +_network] call A3A_fnc_setStatVariable; localNamespace setVariable [QGVAR(routeExposure), +_routes]; [QGVAR(routeExposure), +_routes] call A3A_fnc_setStatVariable;
+
             if (isNil "_escrow") then {
                 _escrow = [];
             };
-            private _validCosts = _order apply {
-                (_commodities get _x) get "smugglingBuyPrice"
-            };
+            private _networkConfig = ["", "network"] call FUNC(config); private _benefit = _networkConfig get "exposedBenefitMultiplier";
+            private _discounts = [0, _networkConfig get "establishedInvestmentDiscount", _networkConfig get "entrenchedInvestmentDiscount", (_networkConfig get "establishedInvestmentDiscount") * _benefit, (_networkConfig get "entrenchedInvestmentDiscount") * _benefit];
+            private _validCosts = []; {private _price = (_commodities get _x) get "smugglingBuyPrice"; {_validCosts pushBackUnique (round (_price * (1 - _x)))} forEach _discounts} forEach _order;
             private _validEscrow = _escrow isEqualType [] && {
                 _escrow isEqualTo [] || {
                     count _escrow == 2
@@ -166,6 +169,8 @@ if (isServer) then {
             [FUNC(decayHeat), [], _heat get "decayInterval"] call CBA_fnc_waitAndExecute;
             [FUNC(recoverMarket), [], _marketConfig get "recoveryInterval"] call CBA_fnc_waitAndExecute;
             [FUNC(syncStock), [true], (["", "networkStock"] call FUNC(config)) get "syncInterval"] call CBA_fnc_waitAndExecute;
+            private _incidents = ["", "incidents"] call FUNC(config); localNamespace setVariable [QGVAR(incidentCooldownUntil), serverTime + (_incidents get "cooldown")];
+            localNamespace setVariable [QGVAR(nextExposureDecay), serverTime + ((["", "routeExposure"] call FUNC(config)) get "decayInterval")]; [FUNC(networkMaintenance), [], _incidents get "checkInterval"] call CBA_fnc_waitAndExecute;
         };
     }] call A3A_fnc_onServerInitDone;
 };

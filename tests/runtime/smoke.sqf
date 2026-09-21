@@ -16,22 +16,31 @@ private _check = {
     "ctb_fnc_applyDrugEffect",
     "ctb_fnc_buildConfig",
     "ctb_fnc_cleanup",
+    "ctb_fnc_cleanupCargo",
     "ctb_fnc_config",
     "ctb_fnc_decayHeat",
     "ctb_fnc_findShipmentRoute",
+    "ctb_fnc_finalizeIncident",
     "ctb_fnc_generateOffers",
     "ctb_fnc_handleTradeRequest",
     "ctb_fnc_init",
+    "ctb_fnc_locationState",
     "ctb_fnc_missionMenu",
     "ctb_fnc_monitorShipment",
+    "ctb_fnc_monitorIncident",
+    "ctb_fnc_networkLevel",
+    "ctb_fnc_networkMaintenance",
     "ctb_fnc_networkStatus",
+    "ctb_fnc_prepareCargo",
     "ctb_fnc_processDrugEffect",
     "ctb_fnc_recoverMarket",
     "ctb_fnc_request",
     "ctb_fnc_shipment",
+    "ctb_fnc_startIncident",
     "ctb_fnc_storeInit",
     "ctb_fnc_syncStock",
-    "ctb_fnc_useDrug"
+    "ctb_fnc_useDrug",
+    "ctb_fnc_validateNetworkState"
 ];
 
 private _requestCfg = configFile >> "CfgRemoteExec" >> "Functions" >> "ctb_fnc_request";
@@ -105,11 +114,26 @@ private _heat = ["", "heat"] call ctb_fnc_config;
 private _offers = ["", "offers"] call ctb_fnc_config;
 private _marketConfig = ["", "market"] call ctb_fnc_config;
 private _stockConfig = ["", "networkStock"] call ctb_fnc_config;
+private _networkConfig = ["", "network"] call ctb_fnc_config;
+private _routeConfig = ["", "routeExposure"] call ctb_fnc_config;
+private _incidentConfig = ["", "incidents"] call ctb_fnc_config;
 private _modifiers = ["", "modifiers"] call ctb_fnc_config;
 [
     "legacy two-field state migrates in memory with zero heat",
     _initSource find "count_statein[2,3]" != -1
     && {_initSource find "if(count_state==2)then{_statepushback0;};" != -1}
+] call _check;
+[
+    "network, route exposure, and incident tuning is bounded",
+    (_networkConfig getOrDefault ["progressThresholds", []]) isEqualTo [1, 4, 8]
+    && {_networkConfig getOrDefault ["exposedBenefitMultiplier", -1] >= 0}
+    && {_networkConfig getOrDefault ["exposedBenefitMultiplier", -1] <= 1}
+    && {_routeConfig getOrDefault ["maximum", -1] == 100}
+    && {_routeConfig getOrDefault ["successIncrease", 0] < _routeConfig getOrDefault ["failureIncrease", 0]}
+    && {_routeConfig getOrDefault ["decayInterval", 0] > 0}
+    && {_incidentConfig getOrDefault ["minimumHeat", -1] >= 0}
+    && {_incidentConfig getOrDefault ["checkInterval", 0] > 0}
+    && {_incidentConfig getOrDefault ["cooldown", 0] >= _incidentConfig getOrDefault ["checkInterval", 0]}
 ] call _check;
 [
     "offer board, market, stock, and modifiers are configured",
@@ -261,7 +285,6 @@ if (isServer && {missionNamespace getVariable ["serverInitDone", false]}) then {
     };
     ["server network stock aligns with configured commodity bounds", _stockValid] call _check;
     private _escrow = localNamespace getVariable ["ctb_escrow", []];
-    private _validCosts = _order apply {(_commodities get _x) get "smugglingBuyPrice"};
     [
         "server escrow is empty or a valid contract/cost pair",
         _escrow isEqualType [] && {
@@ -271,7 +294,6 @@ if (isServer && {missionNamespace getVariable ["serverInitDone", false]}) then {
                 && {_escrow # 0 find "ctb_" == 0}
                 && {_escrow # 1 isEqualType 0}
                 && {_escrow # 1 > 0}
-                && {_escrow # 1 in _validCosts}
             }
         }
     ] call _check;
@@ -289,6 +311,10 @@ if (isServer && {missionNamespace getVariable ["serverInitDone", false]}) then {
                 || {_x getOrDefault ["payout", 0] <= 0}
                 || {_x getOrDefault ["modifier", ""] == ""}
                 || {_x getOrDefault ["duration", 0] <= 0}
+                || {_x getOrDefault ["originId", ""] == ""}
+                || {_x getOrDefault ["destinationId", ""] == ""}
+                || {_x getOrDefault ["routeExposure", -1] < 0}
+                || {_x getOrDefault ["routeExposure", -1] > _routeConfig get "maximum"}
                 || {_x getOrDefault ["created", -1] != _board get "created"}
                 || {_x getOrDefault ["expires", -1] != _board get "expires"}
             } == -1}
@@ -309,6 +335,10 @@ if (isServer && {missionNamespace getVariable ["serverInitDone", false]}) then {
             && {_contract getOrDefault ["baseRouteRisk", -1] <= 100}
             && {_contract getOrDefault ["finalRisk", -1] >= 0}
             && {_contract getOrDefault ["finalRisk", -1] <= 100}
+            && {_contract getOrDefault ["originId", ""] != ""}
+            && {_contract getOrDefault ["destinationId", ""] != ""}
+            && {_contract getOrDefault ["routeExposure", -1] >= 0}
+            && {_contract getOrDefault ["routeExposure", -1] <= _routeConfig get "maximum"}
             && {_contract getOrDefault ["heatAtCreation", -1] >= 0}
             && {_contract getOrDefault ["heatAtCreation", -1] <= 100}
             && {_contract getOrDefault ["demandAtCreation", -1] >= _marketConfig get "minimum"}
@@ -317,6 +347,33 @@ if (isServer && {missionNamespace getVariable ["serverInitDone", false]}) then {
             && {_contract getOrDefault ["modifier", ""] != ""}
             && {_contract getOrDefault ["duration", 0] > 0}
             && {_contract getOrDefault ["payout", 0] > 0}
+        ] call _check;
+    };
+    private _network = localNamespace getVariable ["ctb_network", []];
+    [
+        "persistent network uses compact valid marker/progress records",
+        _network findIf {
+            !(_x isEqualType []) || {count _x != 3} || {!(_x # 0 isEqualType "")}
+            || {!(_x # 1 isEqualType 0)} || {!(_x # 2 isEqualType 0)}
+            || {_x # 1 < 0} || {_x # 2 < 0}
+        } == -1
+    ] call _check;
+    private _routes = localNamespace getVariable ["ctb_routeExposure", []];
+    [
+        "persistent route exposure uses compact bounded records",
+        _routes findIf {
+            !(_x isEqualType []) || {count _x != 3} || {!(_x # 0 isEqualType "")}
+            || {!(_x # 1 isEqualType "")} || {!(_x # 2 isEqualType 0)}
+            || {_x # 2 <= 0} || {_x # 2 > _routeConfig get "maximum"}
+        } == -1
+    ] call _check;
+    private _incident = localNamespace getVariable ["ctb_incident", createHashMap];
+    if (count _incident > 0) then {
+        [
+            "active incident has one known lifecycle state and physical identity",
+            (_incident getOrDefault ["status", ""]) in ["GENERATING", "ACTIVE", "SUCCEEDED", "CLEANUP"]
+            && {(_incident getOrDefault ["id", ""]) find "ctb_" == 0}
+            && {_incident getOrDefault ["marker", ""] != ""}
         ] call _check;
     };
 };

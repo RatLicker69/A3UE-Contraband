@@ -91,6 +91,11 @@ def config_text(source: str, name: str) -> str:
     return match.group(1) if match else ""
 
 
+def config_number_array(source: str, name: str) -> list[float]:
+    match = re.search(rf"\b{re.escape(name)}\[\]\s*=\s*\{{(?P<body>.*?)\}};", source, re.S)
+    return [float(value) for value in re.findall(r"-?\d+(?:\.\d+)?", match.group("body"))] if match else []
+
+
 for relative in sorted(REQUIRED_REPO_FILES):
     check((ROOT / relative).is_file(), f"missing repository file: {relative}")
 
@@ -417,6 +422,74 @@ if required_network_stock <= network_stock.keys():
     check(network_stock["syncInterval"] > 0, "network stock sync interval must be positive")
     check(0 <= network_stock["lowThreshold"] < network_stock["wellStockedThreshold"] <= 1,
           "network stock band thresholds are invalid")
+
+network_body = cpp_class_body(contraband_config, "Network")
+network = config_numbers(network_body)
+network_thresholds = config_number_array(network_body, "progressThresholds")
+required_network = {
+    "establishedOriginPreference", "entrenchedOriginPreference", "establishedInvestmentDiscount",
+    "entrenchedInvestmentDiscount", "establishedStockBonus", "entrenchedStockBonus",
+    "exposedBenefitMultiplier", "exposedEndpointRisk",
+}
+check(required_network <= network.keys(), f"Network config is missing: {sorted(required_network - network.keys())}")
+check(len(network_thresholds) == 3, "Network must define exactly three progress thresholds")
+if len(network_thresholds) == 3:
+    check(0 < network_thresholds[0] < network_thresholds[1] < network_thresholds[2],
+          "Network progress thresholds must be positive and strictly increasing")
+    check(all(value.is_integer() for value in network_thresholds), "Network progress thresholds must be integers")
+if required_network <= network.keys():
+    check(0 <= network["establishedOriginPreference"] <= network["entrenchedOriginPreference"] <= 20,
+          "Network origin preferences are invalid")
+    check(0 <= network["establishedInvestmentDiscount"] <= network["entrenchedInvestmentDiscount"] <= 0.2,
+          "Network investment discounts are invalid")
+    check(0 <= network["establishedStockBonus"] <= network["entrenchedStockBonus"] <= 10,
+          "Network stock bonuses are invalid")
+    check(0 <= network["exposedBenefitMultiplier"] <= 1, "Network exposed benefit multiplier is invalid")
+    check(0 <= network["exposedEndpointRisk"] <= 20, "Network exposed endpoint risk is invalid")
+
+route_exposure = config_numbers(cpp_class_body(contraband_config, "RouteExposure"))
+required_route_exposure = {
+    "maximum", "successIncrease", "failureIncrease", "severeFailureBonus", "decayInterval",
+    "decayAmount", "maximumRiskPressure", "maximumPayoutContribution",
+}
+check(required_route_exposure <= route_exposure.keys(),
+      f"RouteExposure config is missing: {sorted(required_route_exposure - route_exposure.keys())}")
+if required_route_exposure <= route_exposure.keys():
+    check(route_exposure["maximum"] == 100, "RouteExposure maximum must be 100")
+    check(0 < route_exposure["successIncrease"] < route_exposure["failureIncrease"] <= route_exposure["maximum"],
+          "RouteExposure success/failure increases are invalid")
+    check(0 <= route_exposure["severeFailureBonus"] <= route_exposure["failureIncrease"],
+          "RouteExposure severe failure bonus is invalid")
+    check(route_exposure["decayInterval"] > 0 and route_exposure["decayAmount"] > 0,
+          "RouteExposure decay values must be positive")
+    check(0 <= route_exposure["maximumRiskPressure"] <= 40, "RouteExposure risk pressure is invalid")
+    check(0 <= route_exposure["maximumPayoutContribution"] <= 0.2,
+          "RouteExposure payout contribution is invalid")
+
+incidents = config_numbers(cpp_class_body(contraband_config, "Incidents"))
+required_incidents = {
+    "minimumHeat", "checkInterval", "cooldown", "chance", "deadline", "minimumProgress",
+    "stockLoss", "stockRecovery", "heatSuccessReduction", "heatFailureIncrease",
+}
+check(required_incidents <= incidents.keys(), f"Incidents config is missing: {sorted(required_incidents - incidents.keys())}")
+if required_incidents <= incidents.keys():
+    check(0 <= incidents["minimumHeat"] <= 100, "incident heat threshold is invalid")
+    check(incidents["checkInterval"] > 0 and incidents["cooldown"] >= incidents["checkInterval"],
+          "incident timing is invalid")
+    check(0 < incidents["chance"] <= 1, "incident chance is invalid")
+    check(incidents["deadline"] > 0, "incident deadline must be positive")
+    check(incidents["minimumProgress"] in network_thresholds[1:],
+          "incident minimum progress must be a developed Network threshold")
+    check(all(incidents[key] >= 0 for key in (
+        "stockLoss", "stockRecovery", "heatSuccessReduction", "heatFailureIncrease"
+    )), "incident stock/heat changes must be non-negative")
+
+component_contract = read(ADDON / "script_component.hpp")
+for definition in (
+    "#define STATE_FIELD_COUNT 3", "#define NETWORK_RECORD_FIELD_COUNT 3",
+    "#define ROUTE_RECORD_FIELD_COUNT 3",
+):
+    check(definition in component_contract, f"persistent-state structural definition changed or is missing: {definition}")
 
 tiers_body = cpp_class_body(contraband_config, "Tiers")
 effects_body = cpp_class_body(contraband_config, "Effects")

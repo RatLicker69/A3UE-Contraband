@@ -52,6 +52,12 @@ while {diag_tickTime < _deadline} do {
                 && {_contract getOrDefault ["baseRouteRisk", -1] <= 100}
                 && {_contract getOrDefault ["finalRisk", -1] >= 0}
                 && {_contract getOrDefault ["finalRisk", -1] <= 100}
+                && {_contract getOrDefault ["originId", ""] != ""}
+                && {_contract getOrDefault ["destinationId", ""] != ""}
+                && {_contract getOrDefault ["originName", ""] != ""}
+                && {_contract getOrDefault ["destinationName", ""] != ""}
+                && {_contract getOrDefault ["routeExposure", -1] >= 0}
+                && {_contract getOrDefault ["routeExposure", -1] <= 100}
                 && {_contract getOrDefault ["heatAtCreation", -1] >= 0}
                 && {_contract getOrDefault ["heatAtCreation", -1] <= 100}
                 && {_contract getOrDefault ["demandAtCreation", -1] >= _marketConfig get "minimum"}

@@ -22,6 +22,9 @@
         <Key ID="STR_ctb_main_AmphetaminesUseMessage">
             <English>* A steady surge of alertness takes hold; fatigue recedes and your thoughts begin to race.</English>
         </Key>
+        <Key ID="STR_ctb_main_AreaExposed">
+            <English>%1 (exposed)</English>
+        </Key>
         <Key ID="STR_ctb_main_ArmsDealer">
             <English>Arms Dealer</English>
         </Key>
@@ -97,6 +100,9 @@
         <Key ID="STR_ctb_main_CommodityUnavailable">
             <English>Commodity unavailable.</English>
         </Key>
+        <Key ID="STR_ctb_main_CompromisedStash">
+            <English>Compromised stash</English>
+        </Key>
         <Key ID="STR_ctb_main_ContactsAlreadyEstablished">
             <English>Contraband contacts are already established.</English>
         </Key>
@@ -120,6 +126,18 @@
         </Key>
         <Key ID="STR_ctb_main_EstablishContacts">
             <English>Establish contraband contacts</English>
+        </Key>
+        <Key ID="STR_ctb_main_ExposureBurned">
+            <English>BURNED</English>
+        </Key>
+        <Key ID="STR_ctb_main_ExposureCompromised">
+            <English>COMPROMISED</English>
+        </Key>
+        <Key ID="STR_ctb_main_ExposureFresh">
+            <English>FRESH</English>
+        </Key>
+        <Key ID="STR_ctb_main_ExposureKnown">
+            <English>KNOWN</English>
         </Key>
         <Key ID="STR_ctb_main_FactionNeeds">
             <English>The faction needs %1%2.</English>
@@ -172,6 +190,33 @@
         <Key ID="STR_ctb_main_HeroinUseMessage">
             <English>* A powerful wave of warmth and euphoria washes over you as pain and tension fade.</English>
         </Key>
+        <Key ID="STR_ctb_main_IncidentLost">
+            <English>The compromised stash was lost. That relationship has fallen back and network stock was taken.</English>
+        </Key>
+        <Key ID="STR_ctb_main_IncidentNoLongerAvailable">
+            <English>That recovery is no longer active.</English>
+        </Key>
+        <Key ID="STR_ctb_main_IncidentRecovered">
+            <English>The stash is secure. The relationship survived and some stock was recovered.</English>
+        </Key>
+        <Key ID="STR_ctb_main_IncidentRecoveryAccepted">
+            <English>The stash has been returned safely.</English>
+        </Key>
+        <Key ID="STR_ctb_main_IncidentRecoveryRequirements">
+            <English>Unload and drop the original stash within 10 meters of Petros, then report to him on foot.</English>
+        </Key>
+        <Key ID="STR_ctb_main_IncidentTaskDelivery">
+            <English>Return the compromised stash to Petros. Unload it at HQ and report to him before the deadline.</English>
+        </Key>
+        <Key ID="STR_ctb_main_IncidentTaskInitial">
+            <English>A stash near %1 has been compromised. Recover the original crate and return it to Petros within %2 minutes.</English>
+        </Key>
+        <Key ID="STR_ctb_main_IncidentTaskTitle">
+            <English>Recover compromised stash</English>
+        </Key>
+        <Key ID="STR_ctb_main_IncidentWithdrawn">
+            <English>The recovery was withdrawn because the safe destination became unavailable. The network was not penalized.</English>
+        </Key>
         <Key ID="STR_ctb_main_InvalidArsenalCategory">
             <English>This item has no valid arsenal category.</English>
         </Key>
@@ -192,6 +237,18 @@
         </Key>
         <Key ID="STR_ctb_main_KhatUseMessage">
             <English>* A dry, restless alertness builds; you feel energized and more talkative.</English>
+        </Key>
+        <Key ID="STR_ctb_main_MaturityContact">
+            <English>Contact</English>
+        </Key>
+        <Key ID="STR_ctb_main_MaturityEntrenched">
+            <English>Entrenched</English>
+        </Key>
+        <Key ID="STR_ctb_main_MaturityEstablished">
+            <English>Established</English>
+        </Key>
+        <Key ID="STR_ctb_main_MaturityNone">
+            <English>None</English>
         </Key>
         <Key ID="STR_ctb_main_Methamphetamine">
             <English>Methamphetamine</English>
@@ -254,7 +311,7 @@
             <English>Available contracts</English>
         </Key>
         <Key ID="STR_ctb_main_OfferDetails">
-            <English>%1 contract offer&lt;br/&gt;Modifier: %7&lt;br/&gt;Investment: %2%3&lt;br/&gt;Sale value: %4%3&lt;br/&gt;Route risk: %5&lt;br/&gt;Network heat: %6&lt;br/&gt;Time limit: %8 minutes</English>
+            <English>%1 contract offer&lt;br/&gt;Route: %9 → %10&lt;br/&gt;Supplier: %11 | Distributor: %12&lt;br/&gt;Route exposure: %13&lt;br/&gt;Modifier: %7&lt;br/&gt;Investment: %2%3 | Sale value: %4%3&lt;br/&gt;Route risk: %5 | Heat: %6 | Time: %8 minutes</English>
         </Key>
         <Key ID="STR_ctb_main_OfferListEntry">
             <English>%1 — %2 — %3%5 → %4%5</English>
@@ -280,6 +337,9 @@
         <Key ID="STR_ctb_main_ProjectName">
             <English>A3UE Contraband</English>
         </Key>
+        <Key ID="STR_ctb_main_RecoverStash">
+            <English>Secure recovered stash</English>
+        </Key>
         <Key ID="STR_ctb_main_RequiresReputation">
             <English>%1 requires %2 Contraband reputation.</English>
         </Key>
@@ -298,8 +358,11 @@
         <Key ID="STR_ctb_main_RouteUnavailable">
             <English>No suitable smuggling route is available. The faction wasn't charged.</English>
         </Key>
+        <Key ID="STR_ctb_main_SafeHouse">
+            <English>Safe house</English>
+        </Key>
         <Key ID="STR_ctb_main_ShipmentAlreadyActive">
-            <English>A shipment is already active or being cleaned up.</English>
+            <English>A Contraband shipment or recovery is already active or being cleaned up.</English>
         </Key>
         <Key ID="STR_ctb_main_ShipmentLost">
             <English>Shipment lost.</English>
@@ -314,10 +377,16 @@
             <English>Smuggling contract</English>
         </Key>
         <Key ID="STR_ctb_main_StatusContract">
-            <English>Contraband Network&lt;br/&gt;Reputation: %1 | Heat: %2 | Offers: %3&lt;br/&gt;Demand: %4 (%5) / %6 (%7)&lt;br/&gt;Supply: %8&lt;br/&gt;Contract: %9 — %10 (%11)&lt;br/&gt;Sale value: %12%13 | Route risk: %14 | Supply: %15</English>
+            <English>Contraband Network&lt;br/&gt;Reputation: %1 | Heat: %2 | Offers: %3&lt;br/&gt;Demand: %4 (%5) / %6 (%7)&lt;br/&gt;Supply: %8&lt;br/&gt;%9&lt;br/&gt;Contract: %10 — %11 (%12)&lt;br/&gt;Sale value: %13%14 | Risk: %15 | Supply: %16&lt;br/&gt;Route: %17 → %18</English>
+        </Key>
+        <Key ID="STR_ctb_main_StatusIncident">
+            <English>| Recovery: %1</English>
+        </Key>
+        <Key ID="STR_ctb_main_StatusNetwork">
+            <English>Locations: %1 | Established+: %2 | Exposed: %3 | Route exposure: %4 %5</English>
         </Key>
         <Key ID="STR_ctb_main_StatusNoContract">
-            <English>Contraband Network&lt;br/&gt;Reputation: %1 | Heat: %2 | Offers: %3&lt;br/&gt;Demand: %4 (%5) / %6 (%7)&lt;br/&gt;Supply: %8&lt;br/&gt;Current contract: None</English>
+            <English>Contraband Network&lt;br/&gt;Reputation: %1 | Heat: %2 | Offers: %3&lt;br/&gt;Demand: %4 (%5) / %6 (%7)&lt;br/&gt;Supply: %8&lt;br/&gt;%9&lt;br/&gt;Current contract: None</English>
         </Key>
         <Key ID="STR_ctb_main_StockAvailable">
             <English>AVAILABLE</English>
@@ -381,6 +450,9 @@
         </Key>
         <Key ID="STR_ctb_main_Unknown">
             <English>Unknown</English>
+        </Key>
+        <Key ID="STR_ctb_main_UnknownArea">
+            <English>Unknown area</English>
         </Key>
         <Key ID="STR_ctb_main_UnlimitedConsumable">
             <English>This consumable is already unlimited; the purchase was rejected.</English>
