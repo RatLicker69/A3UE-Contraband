@@ -94,6 +94,131 @@ class CfgContraband {
         entrenchedStockBonus = 4;
         exposedBenefitMultiplier = 0.5;
         exposedEndpointRisk = 4;
+        genericChannelBenefitMultiplier = 0.5;
+        matchingChannelPreference = 5;
+    };
+
+    class Channels {
+        class local {
+            name = CSTRING(ChannelLocal);
+            preferredCategories[] = {"city", "resource"};
+            preferredWeights[] = {5, 3};
+            fallbackCategories[] = {"control", "outpost", "factory"};
+            fallbackWeight = 0.35;
+        };
+
+        class diverted {
+            name = CSTRING(ChannelDiverted);
+            preferredCategories[] = {"city", "factory", "control", "administration"};
+            preferredWeights[] = {4, 5, 3, 3};
+            fallbackCategories[] = {"resource", "outpost", "milbase"};
+            fallbackWeight = 0.3;
+        };
+
+        class synthetic {
+            name = CSTRING(ChannelSynthetic);
+            preferredCategories[] = {"factory", "resource", "city"};
+            preferredWeights[] = {6, 4, 2};
+            fallbackCategories[] = {"control", "outpost", "milbase"};
+            fallbackWeight = 0.25;
+        };
+
+        class imported {
+            name = CSTRING(ChannelImported);
+            preferredCategories[] = {"seaport", "airport"};
+            preferredWeights[] = {6, 5};
+            fallbackCategories[] = {"milbase", "outpost"};
+            fallbackWeight = 0.2;
+        };
+    };
+
+    class Archetypes {
+        class direct {
+            name = CSTRING(ArchetypeDirect);
+            smallWeight = 70;
+            standardWeight = 55;
+            largeWeight = 45;
+            minimumReputation = 0;
+            crateMinimum = 1;
+            crateMaximum = 1;
+            investmentMultiplier = 1;
+            payoutMultiplier = 1;
+            stockMultiplier = 1;
+            heatMultiplier = 1;
+            exposureMultiplier = 1;
+            deadlineMultiplier = 1;
+            riskBonus = 0;
+            preferredProfiles[] = {};
+        };
+
+        class bulk {
+            name = CSTRING(ArchetypeBulk);
+            smallWeight = 0;
+            standardWeight = 18;
+            largeWeight = 35;
+            minimumReputation = 25;
+            crateMinimum = 2;
+            crateMaximum = 3;
+            investmentMultiplier = 1.45;
+            payoutMultiplier = 1.55;
+            stockMultiplier = 1.6;
+            heatMultiplier = 1.25;
+            exposureMultiplier = 1.35;
+            deadlineMultiplier = 1.15;
+            riskBonus = 6;
+            additionalCrateScale = 0.12;
+            preferredProfiles[] = {"diverted", "synthetic", "imported"};
+        };
+
+        class dead_drop {
+            name = CSTRING(ArchetypeDeadDrop);
+            smallWeight = 30;
+            standardWeight = 16;
+            largeWeight = 0;
+            minimumReputation = 10;
+            crateMinimum = 1;
+            crateMaximum = 1;
+            investmentMultiplier = 0.95;
+            payoutMultiplier = 0.96;
+            stockMultiplier = 0.9;
+            heatMultiplier = 0.75;
+            exposureMultiplier = 0.8;
+            deadlineMultiplier = 0.95;
+            riskBonus = 0;
+            preferredProfiles[] = {"local"};
+        };
+
+        class relay {
+            name = CSTRING(ArchetypeRelay);
+            smallWeight = 0;
+            standardWeight = 16;
+            largeWeight = 25;
+            minimumReputation = 30;
+            crateMinimum = 1;
+            crateMaximum = 1;
+            investmentMultiplier = 1.15;
+            payoutMultiplier = 1.22;
+            stockMultiplier = 1.2;
+            heatMultiplier = 1.1;
+            exposureMultiplier = 1.1;
+            deadlineMultiplier = 1.2;
+            riskBonus = 0;
+            preferredProfiles[] = {"imported", "synthetic"};
+            minimumRelayLevel = 2;
+            maximumDetourMultiplier = 1.6;
+        };
+    };
+
+    class MajorDeals {
+        minimumReputation = 75;
+        minimumSupplierLevel = 2;
+        chance = 0.08;
+        investmentMultiplier = 1.25;
+        payoutMultiplier = 1.3;
+        stockMultiplier = 1.35;
+        heatMultiplier = 1.25;
+        exposureMultiplier = 1.25;
+        reputationMultiplier = 1.5;
     };
 
     class RouteExposure {
@@ -258,6 +383,7 @@ class CfgContraband {
             smugglingSellMax = 2800;
             reputationRequired = 0;
             shipmentTier = "small";
+            sourceProfile = "local";
             networkStockMax = 30;
             networkStockStart = 12;
             networkStockReplenish = 12;
@@ -281,6 +407,7 @@ class CfgContraband {
             smugglingSellMax = 6700;
             reputationRequired = 20;
             shipmentTier = "standard";
+            sourceProfile = "local";
             networkStockMax = 24;
             networkStockStart = 10;
             networkStockReplenish = 10;
@@ -304,6 +431,7 @@ class CfgContraband {
             smugglingSellMax = 2500;
             reputationRequired = 0;
             shipmentTier = "small";
+            sourceProfile = "local";
             networkStockMax = 30;
             networkStockStart = 12;
             networkStockReplenish = 12;
@@ -327,6 +455,7 @@ class CfgContraband {
             smugglingSellMax = 14900;
             reputationRequired = 40;
             shipmentTier = "large";
+            sourceProfile = "imported";
             networkStockMax = 18;
             networkStockStart = 8;
             networkStockReplenish = 8;
@@ -350,6 +479,7 @@ class CfgContraband {
             smugglingSellMax = 8300;
             reputationRequired = 30;
             shipmentTier = "standard";
+            sourceProfile = "synthetic";
             networkStockMax = 24;
             networkStockStart = 10;
             networkStockReplenish = 10;
@@ -373,6 +503,7 @@ class CfgContraband {
             smugglingSellMax = 12500;
             reputationRequired = 55;
             shipmentTier = "large";
+            sourceProfile = "synthetic";
             networkStockMax = 18;
             networkStockStart = 8;
             networkStockReplenish = 8;
@@ -396,6 +527,7 @@ class CfgContraband {
             smugglingSellMax = 3400;
             reputationRequired = 10;
             shipmentTier = "small";
+            sourceProfile = "local";
             networkStockMax = 30;
             networkStockStart = 12;
             networkStockReplenish = 12;
@@ -418,6 +550,7 @@ class CfgContraband {
             smugglingSellMax = 1850;
             reputationRequired = 0;
             shipmentTier = "small";
+            sourceProfile = "diverted";
             networkStockMax = 30;
             networkStockStart = 12;
             networkStockReplenish = 12;
@@ -442,6 +575,7 @@ class CfgContraband {
             smugglingSellMax = 11600;
             reputationRequired = 40;
             shipmentTier = "large";
+            sourceProfile = "diverted";
             networkStockMax = 18;
             networkStockStart = 8;
             networkStockReplenish = 8;
@@ -466,6 +600,7 @@ class CfgContraband {
             smugglingSellMax = 7000;
             reputationRequired = 20;
             shipmentTier = "standard";
+            sourceProfile = "diverted";
             networkStockMax = 24;
             networkStockStart = 10;
             networkStockReplenish = 10;
@@ -490,6 +625,7 @@ class CfgContraband {
             smugglingSellMax = 16200;
             reputationRequired = 60;
             shipmentTier = "large";
+            sourceProfile = "imported";
             networkStockMax = 18;
             networkStockStart = 8;
             networkStockReplenish = 8;
@@ -514,6 +650,7 @@ class CfgContraband {
             smugglingSellMax = 11900;
             reputationRequired = 50;
             shipmentTier = "large";
+            sourceProfile = "local";
             networkStockMax = 18;
             networkStockStart = 8;
             networkStockReplenish = 8;

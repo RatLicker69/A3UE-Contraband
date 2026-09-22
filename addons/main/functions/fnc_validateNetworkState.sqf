@@ -23,10 +23,11 @@ params [
 
 private _maximumProgress = selectMax ((["", "network"] call FUNC(config)) get "progressThresholds");
 private _maximumExposure = (["", "routeExposure"] call FUNC(config)) get "maximum";
+private _channelIds = keys (["", "channels"] call FUNC(config));
 private _cleanNetwork = [];
 {
     if !(
-        _x isEqualType [] && {count _x == NETWORK_RECORD_FIELD_COUNT}
+        _x isEqualType [] && {count _x in [LEGACY_NETWORK_RECORD_FIELD_COUNT, NETWORK_RECORD_FIELD_COUNT]}
         && {_x # NETWORK_LOCATION_INDEX isEqualType ""}
         && {_x # NETWORK_SUPPLIER_PROGRESS_INDEX isEqualType 0}
         && {_x # NETWORK_DISTRIBUTOR_PROGRESS_INDEX isEqualType 0}
@@ -38,14 +39,20 @@ private _cleanNetwork = [];
     private _marker = _x # NETWORK_LOCATION_INDEX;
     private _supplier = round (0 max ((_x # NETWORK_SUPPLIER_PROGRESS_INDEX) min _maximumProgress));
     private _distributor = round (0 max ((_x # NETWORK_DISTRIBUTOR_PROGRESS_INDEX) min _maximumProgress));
+    private _channels = if (count _x == NETWORK_RECORD_FIELD_COUNT && {_x # NETWORK_CHANNELS_INDEX isEqualType []}) then {
+        (_x # NETWORK_CHANNELS_INDEX) select {_x isEqualType "" && {_x in _channelIds}}
+    } else {[]};
+    _channels = _channels arrayIntersect _channels;
     if (_supplier == 0 && _distributor == 0) then {continue};
     private _index = _cleanNetwork findIf {_x # NETWORK_LOCATION_INDEX == _marker};
     if (_index == -1) then {
-        _cleanNetwork pushBack [_marker, _supplier, _distributor];
+        _cleanNetwork pushBack [_marker, _supplier, _distributor, _channels];
     } else {
         private _current = _cleanNetwork # _index;
         _current set [NETWORK_SUPPLIER_PROGRESS_INDEX, (_current # NETWORK_SUPPLIER_PROGRESS_INDEX) max _supplier];
         _current set [NETWORK_DISTRIBUTOR_PROGRESS_INDEX, (_current # NETWORK_DISTRIBUTOR_PROGRESS_INDEX) max _distributor];
+        _current set [NETWORK_CHANNELS_INDEX, (_current # NETWORK_CHANNELS_INDEX) + _channels];
+        _current set [NETWORK_CHANNELS_INDEX, (_current # NETWORK_CHANNELS_INDEX) arrayIntersect (_current # NETWORK_CHANNELS_INDEX)];
     };
 } forEach _network;
 

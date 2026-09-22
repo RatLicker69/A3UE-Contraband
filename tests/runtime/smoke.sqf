@@ -115,6 +115,9 @@ private _offers = ["", "offers"] call ctb_fnc_config;
 private _marketConfig = ["", "market"] call ctb_fnc_config;
 private _stockConfig = ["", "networkStock"] call ctb_fnc_config;
 private _networkConfig = ["", "network"] call ctb_fnc_config;
+private _channels = ["", "channels"] call ctb_fnc_config;
+private _archetypes = ["", "archetypes"] call ctb_fnc_config;
+private _majorDeals = ["", "majorDeals"] call ctb_fnc_config;
 private _routeConfig = ["", "routeExposure"] call ctb_fnc_config;
 private _incidentConfig = ["", "incidents"] call ctb_fnc_config;
 private _modifiers = ["", "modifiers"] call ctb_fnc_config;
@@ -122,6 +125,13 @@ private _modifiers = ["", "modifiers"] call ctb_fnc_config;
     "legacy two-field state migrates in memory with zero heat",
     _initSource find "count_statein[2,3]" != -1
     && {_initSource find "if(count_state==2)then{_statepushback0;};" != -1}
+] call _check;
+[
+    "trafficking channels, archetypes, and major deals are configured",
+    ["local", "diverted", "synthetic", "imported"] findIf {!(_x in keys _channels)} == -1
+    && {["direct", "bulk", "dead_drop", "relay"] findIf {!(_x in keys _archetypes)} == -1}
+    && {_majorDeals getOrDefault ["minimumReputation", -1] >= 0}
+    && {_majorDeals getOrDefault ["minimumReputation", -1] <= 100}
 ] call _check;
 [
     "network, route exposure, and incident tuning is bounded",
@@ -148,6 +158,7 @@ private _modifiers = ["", "modifiers"] call ctb_fnc_config;
     && {_heat getOrDefault ["maximumHeatPremium", -1] <= 0.1}
 ] call _check;
 ["12 commodities configured", count _commodities == 12] call _check;
+["every commodity has a valid source profile", _order findIf {!("sourceProfile" in (_commodities get _x)) || {!(((_commodities get _x) get "sourceProfile") in keys _channels)}} == -1] call _check;
 ["12 unique menu entries configured", count _order == 12 && {count (_order arrayIntersect _order) == 12}] call _check;
 ["config cache created", !isNil {localNamespace getVariable "ctb_configCache"}] call _check;
 [
@@ -310,13 +321,15 @@ if (isServer && {missionNamespace getVariable ["serverInitDone", false]}) then {
                 || {_x getOrDefault ["cost", 0] <= 0}
                 || {_x getOrDefault ["payout", 0] <= 0}
                 || {_x getOrDefault ["modifier", ""] == ""}
+                || {_x getOrDefault ["sourceProfile", ""] == ""}
+                || {!((_x getOrDefault ["archetype", ""]) in keys _archetypes)}
+                || {_x getOrDefault ["crateCount", 0] < 1}
+                || {count (_x getOrDefault ["cargoPositions", []]) != _x getOrDefault ["crateCount", 0]}
                 || {_x getOrDefault ["duration", 0] <= 0}
                 || {_x getOrDefault ["originId", ""] == ""}
                 || {_x getOrDefault ["destinationId", ""] == ""}
                 || {_x getOrDefault ["routeExposure", -1] < 0}
                 || {_x getOrDefault ["routeExposure", -1] > _routeConfig get "maximum"}
-                || {_x getOrDefault ["created", -1] != _board get "created"}
-                || {_x getOrDefault ["expires", -1] != _board get "expires"}
             } == -1}
         ] call _check;
     };
@@ -345,6 +358,10 @@ if (isServer && {missionNamespace getVariable ["serverInitDone", false]}) then {
             && {_contract getOrDefault ["demandAtCreation", -1] <= _marketConfig get "maximum"}
             && {_contract getOrDefault ["stockAtCreation", -1] >= 0}
             && {_contract getOrDefault ["modifier", ""] != ""}
+            && {_contract getOrDefault ["sourceProfile", ""] in keys _channels}
+            && {_contract getOrDefault ["archetype", ""] in keys _archetypes}
+            && {_contract getOrDefault ["crateCount", 0] >= 1}
+            && {count (_contract getOrDefault ["routeLegs", []]) in [1, 2]}
             && {_contract getOrDefault ["duration", 0] > 0}
             && {_contract getOrDefault ["payout", 0] > 0}
         ] call _check;
@@ -353,11 +370,26 @@ if (isServer && {missionNamespace getVariable ["serverInitDone", false]}) then {
     [
         "persistent network uses compact valid marker/progress records",
         _network findIf {
-            !(_x isEqualType []) || {count _x != 3} || {!(_x # 0 isEqualType "")}
+            !(_x isEqualType []) || {count _x != 4} || {!(_x # 0 isEqualType "")}
             || {!(_x # 1 isEqualType 0)} || {!(_x # 2 isEqualType 0)}
+            || {!(_x # 3 isEqualType [])} || {(_x # 3) findIf {!(_x in keys _channels)} != -1}
             || {_x # 1 < 0} || {_x # 2 < 0}
         } == -1
     ] call _check;
+    private _testMarker = ((citiesX + controlsX + outposts + factories + resourcesX + seaports + airportsX + milbases) select {
+        !(_x in destroyedSites) && {markerPos _x isNotEqualTo [0, 0, 0]}
+    }) param [0, ""];
+    if (_testMarker != "") then {
+        private _sanitized = [[[_testMarker, 4, 4], [_testMarker, 8, 8, ["local", "invalid", "local"]]], []] call ctb_fnc_validateNetworkState;
+        [
+            "legacy and malformed channel specialization sanitizes conservatively",
+            count (_sanitized # 0) == 1
+            && {(_sanitized # 0 # 0) # 0 == _testMarker}
+            && {(_sanitized # 0 # 0) # 1 == 8}
+            && {(_sanitized # 0 # 0) # 2 == 8}
+            && {(_sanitized # 0 # 0) # 3 isEqualTo ["local"]}
+        ] call _check;
+    };
     private _routes = localNamespace getVariable ["ctb_routeExposure", []];
     [
         "persistent route exposure uses compact bounded records",

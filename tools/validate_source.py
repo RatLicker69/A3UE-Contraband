@@ -96,6 +96,11 @@ def config_number_array(source: str, name: str) -> list[float]:
     return [float(value) for value in re.findall(r"-?\d+(?:\.\d+)?", match.group("body"))] if match else []
 
 
+def config_string_array(source: str, name: str) -> list[str]:
+    match = re.search(rf"\b{re.escape(name)}\[\]\s*=\s*\{{(?P<body>.*?)\}};", source, re.S)
+    return re.findall(r'"([^"]+)"', match.group("body")) if match else []
+
+
 for relative in sorted(REQUIRED_REPO_FILES):
     check((ROOT / relative).is_file(), f"missing repository file: {relative}")
 
@@ -429,7 +434,8 @@ network_thresholds = config_number_array(network_body, "progressThresholds")
 required_network = {
     "establishedOriginPreference", "entrenchedOriginPreference", "establishedInvestmentDiscount",
     "entrenchedInvestmentDiscount", "establishedStockBonus", "entrenchedStockBonus",
-    "exposedBenefitMultiplier", "exposedEndpointRisk",
+    "exposedBenefitMultiplier", "exposedEndpointRisk", "genericChannelBenefitMultiplier",
+    "matchingChannelPreference",
 }
 check(required_network <= network.keys(), f"Network config is missing: {sorted(required_network - network.keys())}")
 check(len(network_thresholds) == 3, "Network must define exactly three progress thresholds")
@@ -446,6 +452,9 @@ if required_network <= network.keys():
           "Network stock bonuses are invalid")
     check(0 <= network["exposedBenefitMultiplier"] <= 1, "Network exposed benefit multiplier is invalid")
     check(0 <= network["exposedEndpointRisk"] <= 20, "Network exposed endpoint risk is invalid")
+    check(0 < network["genericChannelBenefitMultiplier"] <= 1,
+          "Network generic channel benefit multiplier is invalid")
+    check(0 <= network["matchingChannelPreference"] <= 20, "Network channel preference is invalid")
 
 route_exposure = config_numbers(cpp_class_body(contraband_config, "RouteExposure"))
 required_route_exposure = {
@@ -486,7 +495,8 @@ if required_incidents <= incidents.keys():
 
 component_contract = read(ADDON / "script_component.hpp")
 for definition in (
-    "#define STATE_FIELD_COUNT 3", "#define NETWORK_RECORD_FIELD_COUNT 3",
+    "#define STATE_FIELD_COUNT 3", "#define LEGACY_NETWORK_RECORD_FIELD_COUNT 3",
+    "#define NETWORK_RECORD_FIELD_COUNT 4", "#define NETWORK_CHANNELS_INDEX 3",
     "#define ROUTE_RECORD_FIELD_COUNT 3",
 ):
     check(definition in component_contract, f"persistent-state structural definition changed or is missing: {definition}")
@@ -494,13 +504,75 @@ for definition in (
 tiers_body = cpp_class_body(contraband_config, "Tiers")
 effects_body = cpp_class_body(contraband_config, "Effects")
 modifiers_body = cpp_class_body(contraband_config, "Modifiers")
+channels_body = cpp_class_body(contraband_config, "Channels")
+archetypes_body = cpp_class_body(contraband_config, "Archetypes")
+major_deals_body = cpp_class_body(contraband_config, "MajorDeals")
 commodities_body = cpp_class_body(contraband_config, "Commodities")
 tier_ids = re.findall(r"\bclass\s+([A-Za-z][A-Za-z0-9_]*)\s*\{", tiers_body)
 effect_ids = re.findall(r"\bclass\s+([A-Za-z][A-Za-z0-9_]*)\s*\{", effects_body)
 modifier_ids = re.findall(r"\bclass\s+([A-Za-z][A-Za-z0-9_]*)\s*\{", modifiers_body)
+channel_ids = re.findall(r"\bclass\s+([A-Za-z][A-Za-z0-9_]*)\s*\{", channels_body)
+archetype_ids = re.findall(r"\bclass\s+([A-Za-z][A-Za-z0-9_]*)\s*\{", archetypes_body)
 commodity_ids = re.findall(r"\bclass\s+([A-Za-z][A-Za-z0-9_]*)\s*\{", commodities_body)
-for label, ids in (("tier", tier_ids), ("effect", effect_ids), ("modifier", modifier_ids), ("commodity", commodity_ids)):
+for label, ids in (("tier", tier_ids), ("effect", effect_ids), ("modifier", modifier_ids),
+                   ("channel", channel_ids), ("archetype", archetype_ids), ("commodity", commodity_ids)):
     check(len(ids) == len(set(ids)), f"duplicate {label} config ID")
+
+check(set(channel_ids) == {"local", "diverted", "synthetic", "imported"}, "initial channel profile set is invalid")
+check(set(archetype_ids) == {"direct", "bulk", "dead_drop", "relay"}, "initial archetype set is invalid")
+location_categories = {"city", "control", "outpost", "factory", "resource", "seaport", "milbase", "airport", "administration"}
+for channel_id in channel_ids:
+    channel = cpp_class_body(channels_body, channel_id)
+    preferred = config_string_array(channel, "preferredCategories")
+    weights = config_number_array(channel, "preferredWeights")
+    fallback = config_string_array(channel, "fallbackCategories")
+    values = config_numbers(channel)
+    check(bool(config_text(channel, "name")) or "name = CSTRING(" in channel, f"{channel_id} channel name is missing")
+    check(bool(preferred) and len(preferred) == len(weights), f"{channel_id} preferred categories/weights are invalid")
+    check(len(preferred) == len(set(preferred)) and len(fallback) == len(set(fallback)),
+          f"{channel_id} channel categories contain duplicates")
+    check(set(preferred + fallback) <= location_categories, f"{channel_id} references an invalid location category")
+    check(all(weight >= 0 for weight in weights), f"{channel_id} has a negative category weight")
+    check(0 < values.get("fallbackWeight", 0) <= 1, f"{channel_id} fallback weight is invalid")
+
+required_archetype = {
+    "smallWeight", "standardWeight", "largeWeight", "minimumReputation", "crateMinimum", "crateMaximum",
+    "investmentMultiplier", "payoutMultiplier", "stockMultiplier", "heatMultiplier", "exposureMultiplier",
+    "deadlineMultiplier", "riskBonus",
+}
+for archetype_id in archetype_ids:
+    body = cpp_class_body(archetypes_body, archetype_id)
+    values = config_numbers(body)
+    check(required_archetype <= values.keys(), f"{archetype_id} has incomplete archetype config")
+    if required_archetype <= values.keys():
+        check(all(values[key] >= 0 for key in ("smallWeight", "standardWeight", "largeWeight")),
+              f"{archetype_id} has a negative eligibility weight")
+        check(0 <= values["minimumReputation"] <= 100, f"{archetype_id} reputation threshold is invalid")
+        check(1 <= values["crateMinimum"] <= values["crateMaximum"] <= 3
+              and values["crateMinimum"].is_integer() and values["crateMaximum"].is_integer(),
+              f"{archetype_id} crate range is invalid")
+        check(all(values[key] > 0 for key in ("investmentMultiplier", "payoutMultiplier", "stockMultiplier",
+                                               "heatMultiplier", "exposureMultiplier", "deadlineMultiplier")),
+              f"{archetype_id} has a non-positive multiplier")
+        check(0 <= values["riskBonus"] <= 25, f"{archetype_id} risk bonus is invalid")
+    check(set(config_string_array(body, "preferredProfiles")) <= set(channel_ids),
+          f"{archetype_id} references an invalid preferred profile")
+relay_values = config_numbers(cpp_class_body(archetypes_body, "relay"))
+check(relay_values.get("minimumRelayLevel") in (2, 3), "Relay maturity threshold must be Established or Entrenched")
+check(1 <= relay_values.get("maximumDetourMultiplier", 0) <= 2, "Relay detour bound is invalid")
+bulk_values = config_numbers(cpp_class_body(archetypes_body, "bulk"))
+check(0 < bulk_values.get("additionalCrateScale", 0) <= 0.5, "Bulk additional-crate scale is invalid")
+
+major_deals = config_numbers(major_deals_body)
+required_major = {"minimumReputation", "minimumSupplierLevel", "chance", "investmentMultiplier", "payoutMultiplier",
+                  "stockMultiplier", "heatMultiplier", "exposureMultiplier", "reputationMultiplier"}
+check(required_major <= major_deals.keys(), f"MajorDeals config is missing: {sorted(required_major - major_deals.keys())}")
+if required_major <= major_deals.keys():
+    check(0 <= major_deals["minimumReputation"] <= 100, "major deal reputation threshold is invalid")
+    check(major_deals["minimumSupplierLevel"] in (2, 3), "major deal supplier threshold is invalid")
+    check(0 < major_deals["chance"] <= 0.25, "major deal chance is invalid")
+    check(all(1 <= major_deals[key] <= 2 for key in required_major if key.endswith("Multiplier")),
+          "major deal multipliers must be bounded between 1 and 2")
 
 modifier_order_match = re.search(r"\bmodifierOrder\[\]\s*=\s*\{(?P<body>.*?)\};", offers_body, re.S)
 modifier_order = re.findall(r'"([^"]+)"', modifier_order_match.group("body")) if modifier_order_match else []
@@ -537,13 +609,17 @@ check(len(order) == len(set(order)), "Contraband commodity order contains duplic
 check(set(order) == set(commodity_ids), "Contraband commodity order and definitions differ")
 hals_config = read(ADDON / "CfgHALsAddons.hpp")
 
+commodity_profiles: list[str] = []
 for commodity_id in commodity_ids:
     commodity = cpp_class_body(commodities_body, commodity_id)
     tier = config_text(commodity, "shipmentTier")
     effect = config_text(commodity, "effectProfile")
+    source_profile = config_text(commodity, "sourceProfile")
+    commodity_profiles.append(source_profile)
     values = config_numbers(commodity)
     check(tier in tier_ids, f"{commodity_id} references invalid shipment tier: {tier}")
     check(effect in effect_ids, f"{commodity_id} references invalid effect profile: {effect}")
+    check(source_profile in channel_ids, f"{commodity_id} references invalid source profile: {source_profile}")
     payout_keys = {"smugglingBuyPrice", "smugglingSellMin", "smugglingSellMax"}
     check(payout_keys <= values.keys(), f"{commodity_id} has incomplete smuggling payout config")
     if payout_keys <= values.keys():
@@ -566,6 +642,8 @@ for commodity_id in commodity_ids:
         hals_values = config_numbers(hals_item)
         check(hals_values.get("stock") == values["networkStockStart"],
               f"{commodity_id} HALs stock differs from configured starting network stock")
+
+check(set(commodity_profiles) == set(channel_ids), "configured commodities must exercise every source profile")
 
 
 if ERRORS:

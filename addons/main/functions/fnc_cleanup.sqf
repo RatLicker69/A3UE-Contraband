@@ -62,6 +62,7 @@ if (_status in [CONTRACT_STATUS_ACTIVE, CONTRACT_STATUS_SUCCEEDED] && {count _st
         _heatDelta = _heatDelta + (switch (_contract getOrDefault ["failureType", ""]) do {
             case FAILURE_TYPE_SUPPLIER_LOST: {_heatConfig get "supplierLostBonus"};
             case FAILURE_TYPE_BUYER_LOST: {_heatConfig get "buyerLostBonus"};
+            case FAILURE_TYPE_RELAY_LOST: {_heatConfig get "buyerLostBonus"};
             case FAILURE_TYPE_CARGO_LOST;
             case FAILURE_TYPE_CARGO_DAMAGED: {_heatConfig get "cargoLostBonus"};
             default {0};
@@ -93,8 +94,7 @@ if (_status in [CONTRACT_STATUS_ACTIVE, CONTRACT_STATUS_SUCCEEDED]) then {
         if (_succeeded) then {
             private _commodity = [_order # _commodityIndex, "commodity"] call FUNC(config);
             _stock set [_commodityIndex, (_commodity get "networkStockMax") min (
-                (_stock # _commodityIndex) + (_commodity get "networkStockReplenish")
-                + (_contract getOrDefault ["stockBonus", 0])
+                (_stock # _commodityIndex) + (_contract getOrDefault ["stockReplenish", _commodity get "networkStockReplenish"])
             )];
             localNamespace setVariable [QGVAR(stock), _stock];
             [QGVAR(stock), +_stock] call A3A_fnc_setStatVariable;
@@ -107,20 +107,23 @@ if (_status in [CONTRACT_STATUS_ACTIVE, CONTRACT_STATUS_SUCCEEDED]) then {
     private _maximumProgress = selectMax ((["", "network"] call FUNC(config)) get "progressThresholds");
     if (_succeeded) then {
         {
-            _x params ["_marker", "_progressIndex"];
+            _x params ["_marker", "_progressIndex", ["_learnChannel", false]];
             if !(([_marker] call FUNC(locationState)) # 0) then {continue};
             private _networkIndex = _network findIf {_x # NETWORK_LOCATION_INDEX == _marker};
             if (_networkIndex == -1) then {
-                private _record = [_marker, 0, 0];
+                private _record = [_marker, 0, 0, []];
                 _record set [_progressIndex, 1];
+                if (_learnChannel) then {_record set [NETWORK_CHANNELS_INDEX, [_contract get "sourceProfile"]]};
                 _network pushBack _record;
             } else {
                 private _record = _network # _networkIndex;
                 _record set [_progressIndex, _maximumProgress min ((_record # _progressIndex) + 1)];
+                if (_learnChannel) then {(_record # NETWORK_CHANNELS_INDEX) pushBackUnique (_contract get "sourceProfile")};
             };
         } forEach [
-            [_contract getOrDefault ["originId", ""], NETWORK_SUPPLIER_PROGRESS_INDEX],
-            [_contract getOrDefault ["destinationId", ""], NETWORK_DISTRIBUTOR_PROGRESS_INDEX]
+            [_contract getOrDefault ["originId", ""], NETWORK_SUPPLIER_PROGRESS_INDEX, true],
+            [_contract getOrDefault ["destinationId", ""], NETWORK_DISTRIBUTOR_PROGRESS_INDEX, false],
+            [_contract getOrDefault ["relayId", ""], NETWORK_DISTRIBUTOR_PROGRESS_INDEX, false]
         ];
         localNamespace setVariable [QGVAR(network), _network];
         [QGVAR(network), +_network] call A3A_fnc_setStatVariable;
@@ -128,23 +131,20 @@ if (_status in [CONTRACT_STATUS_ACTIVE, CONTRACT_STATUS_SUCCEEDED]) then {
 
     private _routeConfig = ["", "routeExposure"] call FUNC(config);
     private _routes = localNamespace getVariable [QGVAR(routeExposure), []];
-    private _origin = _contract getOrDefault ["originId", ""];
-    private _destination = _contract getOrDefault ["destinationId", ""];
-    private _routeIndex = _routes findIf {
-        _x # ROUTE_ORIGIN_INDEX == _origin && {_x # ROUTE_DESTINATION_INDEX == _destination}
-    };
     private _increase = if (_succeeded) then {_routeConfig get "successIncrease"} else {
         private _severe = (_contract getOrDefault ["failureType", ""]) in [
             FAILURE_TYPE_SUPPLIER_LOST, FAILURE_TYPE_BUYER_LOST,
-            FAILURE_TYPE_CARGO_LOST, FAILURE_TYPE_CARGO_DAMAGED
+            FAILURE_TYPE_RELAY_LOST, FAILURE_TYPE_CARGO_LOST, FAILURE_TYPE_CARGO_DAMAGED
         ];
         (_routeConfig get "failureIncrease") + ([_routeConfig get "severeFailureBonus", 0] select !_severe)
     };
-    if (
-        _origin != "" && _destination != ""
-        && {([_origin] call FUNC(locationState)) # 0}
-        && {([_destination] call FUNC(locationState)) # 0}
-    ) then {
+    _increase = round (_increase * (_contract getOrDefault ["exposureMultiplier", 1]));
+    {
+        _x params ["_origin", "_destination"];
+        if (_origin == "" || _destination == "" || {!(([_origin] call FUNC(locationState)) # 0)} || {!(([_destination] call FUNC(locationState)) # 0)}) then {continue};
+        private _routeIndex = _routes findIf {
+            _x # ROUTE_ORIGIN_INDEX == _origin && {_x # ROUTE_DESTINATION_INDEX == _destination}
+        };
         if (_routeIndex == -1) then {
             _routes pushBack [_origin, _destination, _increase min (_routeConfig get "maximum")];
         } else {
@@ -153,9 +153,9 @@ if (_status in [CONTRACT_STATUS_ACTIVE, CONTRACT_STATUS_SUCCEEDED]) then {
                 (_route # ROUTE_EXPOSURE_INDEX) + _increase
             )];
         };
-        localNamespace setVariable [QGVAR(routeExposure), _routes];
-        [QGVAR(routeExposure), +_routes] call A3A_fnc_setStatVariable;
-    };
+    } forEach (_contract getOrDefault ["routeLegs", [[_contract getOrDefault ["originId", ""], _contract getOrDefault ["destinationId", ""], 0]]]);
+    localNamespace setVariable [QGVAR(routeExposure), _routes];
+    [QGVAR(routeExposure), +_routes] call A3A_fnc_setStatVariable;
     _saveRequired = true;
 };
 
@@ -191,7 +191,7 @@ if (_result == "FAILED") then {
 
 private _finish = {
     params ["_contract", "_id", "_generationFailure", "_status", "_result", "_reason"];
-    {deleteVehicle (_contract getOrDefault [_x, objNull])} forEach ["supplier", "buyer"];
+    {deleteVehicle (_contract getOrDefault [_x, objNull])} forEach ["supplier", "relayContact", "buyer"];
     deleteGroup (_contract getOrDefault ["group", grpNull]);
     if (_contract getOrDefault ["taskCreated", false]) then {
         [_id, QUOTE(PREFIX), [FAILED_TASK_DELETE_DELAY, 0] select _generationFailure] spawn A3A_fnc_taskDelete;

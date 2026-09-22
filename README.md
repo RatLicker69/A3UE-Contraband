@@ -28,7 +28,11 @@ The commander menu enters Contraband through:
 missionMenu -> ctb_fnc_missionMenu -> ctb_fnc_actions -> ctb_fnc_request
 ```
 
-Contraband is server-authoritative for contracts, shipments, money, reputation, heat, deliveries, market demand, network stock, and item use. Smuggling presents one shared, expiring board of fixed offers to the faction, so reopening or declining cannot reroll the deals. Each offer snapshots its route, demand, risk, modifier, deadline, investment, and payout before acceptance. Routine, urgent, fragile, hot, and quiet contracts vary the existing route, time, cargo, payout, and heat rules without adding a separate mission system.
+Contraband is server-authoritative for contracts, shipments, money, reputation, heat, deliveries, market demand, network stock, and item use. Smuggling presents one shared, expiring board of fixed offers to the faction, so reopening or declining cannot reroll the deals. Each offer snapshots its channel, physical archetype, route, demand, risk, modifier, deadline, investment, and payout before acceptance. Routine, urgent, fragile, hot, and quiet modifiers still describe operating conditions.
+
+Commodities use Local, Diverted, Synthetic, or Imported trafficking channels. Antistasi towns, factories, resources, controls, ports, airports, and current territorial ownership shape the available origins without creating a second map or ownership system. Successful supplier runs establish lightweight channel specialization, so developed matching relationships provide stronger sourcing benefits while legacy generic maturity remains useful.
+
+Physical contracts can be Direct one-crate runs, multi-crate Bulk operations, supplier-free Dead Drops, or two-leg Relays through an Established or Entrenched network location. Relay legs retain separate route exposure, and every Bulk crate must be an original contract object. Mature matching networks can occasionally receive bounded Bulk or Relay Major Deals using the same lifecycle and economy.
 
 Successful shipments lower that commodity's demand, replenish the stock used by HALs personal purchases and faction arsenal packs, and build supplier and distributor relationships at the actual Antistasi locations used by the route. Relationships mature from Contact through Established to Entrenched. Secured relationships give modest route, investment, or replenishment benefits; enemy control exposes them without erasing their history.
 

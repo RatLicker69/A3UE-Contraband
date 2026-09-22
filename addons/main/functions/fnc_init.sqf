@@ -22,7 +22,6 @@ localNamespace setVariable [QGVAR(initRegistered), true];
 
 if (isServer) then {
     [{
-        // The Antistasi callback can run scheduled; keep save-target access atomic.
         isNil {
             private _target = A3A_saveTarget;
             private _startType = A3A_saveData get "startType";
@@ -89,7 +88,6 @@ if (isServer) then {
             };
 
             localNamespace setVariable [QGVAR(state), +_state];
-            // Stage copied progression in the destination campaign without touching its source.
             [QGVAR(state), +_state] call A3A_fnc_setStatVariable;
             missionNamespace setVariable [QGVAR(enabled), _state # STATE_ENABLED_INDEX, true];
 
@@ -133,9 +131,12 @@ if (isServer) then {
             if (isNil "_escrow") then {
                 _escrow = [];
             };
-            private _networkConfig = ["", "network"] call FUNC(config); private _benefit = _networkConfig get "exposedBenefitMultiplier";
-            private _discounts = [0, _networkConfig get "establishedInvestmentDiscount", _networkConfig get "entrenchedInvestmentDiscount", (_networkConfig get "establishedInvestmentDiscount") * _benefit, (_networkConfig get "entrenchedInvestmentDiscount") * _benefit];
-            private _validCosts = []; {private _price = (_commodities get _x) get "smugglingBuyPrice"; {_validCosts pushBackUnique (round (_price * (1 - _x)))} forEach _discounts} forEach _order;
+            private _networkConfig = ["", "network"] call FUNC(config); private _benefit = _networkConfig get "exposedBenefitMultiplier"; private _generic = _networkConfig get "genericChannelBenefitMultiplier";
+            private _discounts = [0];
+            {private _discount = _networkConfig get _x; {_discounts pushBackUnique (_discount * _x)} forEach [1, _benefit, _generic, _benefit * _generic]} forEach ["establishedInvestmentDiscount", "entrenchedInvestmentDiscount"];
+            private _archetypes = ["", "archetypes"] call FUNC(config); private _majorInvestment = (["", "majorDeals"] call FUNC(config)) get "investmentMultiplier";
+            private _validCosts = [];
+            {private _price = (_commodities get _x) get "smugglingBuyPrice"; {private _archetype = _archetypes get _x; private _investment = _archetype get "investmentMultiplier"; private _scales = [[1], [1, 1 + (_archetype getOrDefault ["additionalCrateScale", 0])]] select (_x == "bulk"); {private _discount = _x; {private _scale = _x; {_validCosts pushBackUnique (round (_price * (1 - _discount) * _investment * _scale * _x))} forEach [1, _majorInvestment]} forEach _scales} forEach _discounts} forEach keys _archetypes} forEach _order;
             private _validEscrow = _escrow isEqualType [] && {
                 _escrow isEqualTo [] || {
                     count _escrow == 2
@@ -176,7 +177,6 @@ if (isServer) then {
 };
 
 if (hasInterface) then {
-    // ACE recommends adding self-actions when a controllable class is first seen.
     ["ace_interact_menu_newControllableObject", {
         params ["_type"];
         if !(_type isKindOf "CAManBase") exitWith {};

@@ -52,6 +52,15 @@ switch (toLowerANSI _section) do {
     case "network": {
         _cache get "network"
     };
+    case "channels": {
+        _cache get "channels"
+    };
+    case "archetypes": {
+        _cache get "archetypes"
+    };
+    case "majordeals": {
+        _cache get "majorDeals"
+    };
     case "routeexposure": {
         _cache get "routeExposure"
     };

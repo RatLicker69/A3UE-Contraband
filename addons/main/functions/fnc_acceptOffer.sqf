@@ -4,23 +4,21 @@
  * Validates and funds one offer from the shared server-owned board.
  *
  * Arguments:
- * 0: Requesting player <OBJECT>
- * 1: Offer identifier <STRING>
- * 2: Remote owner ID <NUMBER>
- * 3: Reply callback <CODE>
- * 4: Logging callback <CODE>
+ * 0: Offer identifier <STRING>
+ * 1: Remote owner ID <NUMBER>
+ * 2: Reply callback <CODE>
+ * 3: Logging callback <CODE>
  *
  * Return Value:
  * None
  *
  * Example:
- * [player, "ctb_offer_1", clientOwner, {}, {}] call FUNC(acceptOffer)
+ * ["ctb_offer_1", clientOwner, {}, {}] call FUNC(acceptOffer)
  *
  * Public: No
  */
 
 params [
-    ["_player", objNull, [objNull]],
     ["_id", "", [""]],
     ["_sender", 0, [0]],
     ["_reply", {}, [{}]],
@@ -47,54 +45,33 @@ if (savingServer || resourcesIsChanging) exitWith {
 };
 
 private _offer = _offers # _index;
-private _tier = [_offer getOrDefault ["tier", ""]] call FUNC(config);
-private _modifiers = ["", "modifiers"] call FUNC(config);
-private _modifier = _modifiers getOrDefault [_offer getOrDefault ["modifier", ""], createHashMap];
-private _commodityId = _offer getOrDefault ["commodityId", ""];
-private _commodity = [_commodityId, "commodity"] call FUNC(config);
-private _valid = count _tier > 0
-    && {count _commodity > 0}
-    && {_offer getOrDefault ["cost", 0] > 0}
-    && {_offer getOrDefault ["payout", 0] > 0}
-    && {_offer getOrDefault ["duration", 0] > 0}
-    && {count _modifier > 0}
-    && {count (_offer getOrDefault ["supplierPosition", []]) >= 2}
-    && {count (_offer getOrDefault ["buyerPosition", []]) >= 2}
-    && {_offer getOrDefault ["occupiedSites", []] isEqualType []}
+private _archetypeId = _offer getOrDefault ["archetype", ""];
+private _cost = _offer getOrDefault ["cost", 0];
+private _valid = _cost > 0
     && {([_offer getOrDefault ["originId", ""]] call FUNC(locationState)) # 0}
-    && {([_offer getOrDefault ["destinationId", ""]] call FUNC(locationState)) # 0};
+    && {([_offer getOrDefault ["destinationId", ""]] call FUNC(locationState)) # 0}
+    && {
+        _archetypeId != "relay" || {
+            (_offer getOrDefault ["relayId", ""]) != ""
+            && {count (_offer getOrDefault ["relayPosition", []]) >= 2}
+            && {([_offer get "relayId"] call FUNC(locationState)) # 0}
+        }
+    };
 if (!_valid) exitWith {
     localNamespace setVariable [QGVAR(offerBoard), nil];
     ERROR("Invalid server offer rejected.");
     LLSTRING(OfferUnavailable) call _reply;
 };
 
-private _cost = _offer get "cost";
 if ((server getVariable ["resourcesFIA", 0]) < _cost) exitWith {
     format [LLSTRING(ShipmentNeeds), _cost, A3A_faction_civ get "currencySymbol"] call _reply;
 };
 
 private _taskId = format ["%1_%2", QUOTE(PREFIX), A3A_taskCount];
-private _contract = createHashMapFromArray [
-    ["id", _taskId], ["status", CONTRACT_STATUS_GENERATING], ["tier", _offer get "tier"],
-    ["tierName", _offer get "tierName"], ["commodityId", _commodityId],
-    ["commodityName", _offer get "commodityName"], ["cost", _cost], ["payout", _offer get "payout"],
-    ["heatAtCreation", _offer get "heatAtCreation"], ["reputationAtCreation", _offer get "reputationAtCreation"],
-    ["demandAtCreation", _offer get "demandAtCreation"], ["stockAtCreation", _offer get "stockAtCreation"],
-    ["baseRouteRisk", _offer get "baseRouteRisk"], ["finalRisk", _offer get "finalRisk"],
-    ["routeExposure", _offer get "routeExposure"], ["exposurePressure", _offer get "exposurePressure"],
-    ["supplierPosition", _offer get "supplierPosition"], ["buyerPosition", _offer get "buyerPosition"],
-    ["originId", _offer get "originId"], ["destinationId", _offer get "destinationId"],
-    ["originName", _offer get "originName"], ["destinationName", _offer get "destinationName"],
-    ["supplierLevel", _offer get "supplierLevel"], ["distributorLevel", _offer get "distributorLevel"],
-    ["originExposed", _offer get "originExposed"], ["destinationExposed", _offer get "destinationExposed"],
-    ["stockBonus", _offer get "stockBonus"],
-    ["occupiedSites", _offer get "occupiedSites"], ["modifier", _offer get "modifier"],
-    ["modifierName", _offer get "modifierName"], ["heatMultiplier", _offer get "heatMultiplier"],
-    ["fragileDamage", _offer get "fragileDamage"], ["duration", _offer get "duration"],
-    ["reputationReward", _offer get "reputationReward"], ["reputationPenalty", _offer get "reputationPenalty"],
-    ["requester", _sender]
-];
+private _contract = createHashMapFromArray ((keys _offer) apply {[_x, _offer get _x]});
+_contract set ["id", _taskId];
+_contract set ["status", CONTRACT_STATUS_GENERATING];
+_contract set ["requester", _sender];
 
 [_taskId, QUOTE(PREFIX), "CREATED"] call A3A_fnc_taskUpdate;
 localNamespace setVariable [QGVAR(contract), _contract];

@@ -1,12 +1,13 @@
 #include "../script_component.hpp"
 /*
  * Author: Bobby
- * Removes one Contraband crate while repairing Antistasi Logistics bookkeeping.
+ * Removes all activity-owned cargo while repairing Antistasi Logistics bookkeeping.
  *
  * Arguments:
  * 0: Activity state <HASHMAP>
  * 1: Completion callback <CODE>
  * 2: Completion arguments <ARRAY>
+ * 3: Internal cargo index <NUMBER> (default: 0)
  *
  * Return Value:
  * None
@@ -22,25 +23,22 @@
 params [
     ["_activity", createHashMap, [createHashMap]],
     ["_callback", {}, [{}]],
-    ["_callbackArgs", [], [[]]]
+    ["_callbackArgs", [], [[]]],
+    ["_cargoIndex", 0, [0]]
 ];
 
-private _crate = _activity getOrDefault ["crate", objNull];
-private _transport = if (isNull _crate) then {
-    _activity getOrDefault ["transport", objNull]
-} else {
-    attachedTo _crate
-};
+private _crates = _activity getOrDefault ["crates", []];
+if (_crates isEqualTo []) then {_crates = [_activity getOrDefault ["crate", objNull]]};
+if (_cargoIndex >= count _crates) exitWith {_callbackArgs call _callback};
+private _crate = _crates param [_cargoIndex, objNull];
+private _transports = _activity getOrDefault ["transports", []];
+private _transport = if (isNull _crate) then {_transports param [_cargoIndex, _activity getOrDefault ["transport", objNull]]} else {attachedTo _crate};
 private _finish = {
-    params ["_activity", "_crate", "_transport", "_callback", "_callbackArgs"];
+    params ["_activity", "_crate", "_transport", "_callback", "_callbackArgs", "_cargoIndex", "_crates"];
 
     // ponytail: Antistasi 12.0.3 lacks a public cargo-removal API, replace this isolated repair when Logistics exposes one
     if (!isNull _transport && {!(_transport isKindOf "CAManBase")}) then {
-        if (
-            isNil "A3A_Logistics_fnc_unload"
-            || {isNil "A3A_Logistics_fnc_toggleLock"}
-            || {isNil "A3A_Logistics_fnc_removeAction"}
-        ) then {
+        if (isNil "A3A_Logistics_fnc_unload" || {isNil "A3A_Logistics_fnc_toggleLock"} || {isNil "A3A_Logistics_fnc_removeAction"}) then {
             WARNING("Antistasi Logistics internals changed; transport cleanup was skipped.");
         } else {
             isNil {
@@ -72,10 +70,9 @@ private _finish = {
                     _transport setVariable ["Cargo", _cargo, true];
                     _transport setVariable ["A3A_Logistics_Nodes", _nodes, true];
                     private _transportKey = (str _transport splitString ":") joinString "";
-                    [_transport, false, [_seats, _turrets]] remoteExecCall [
-                        "A3A_Logistics_fnc_toggleLock", 0, format ["A3A_Logistics_toggleLock%1", _transportKey]
-                    ];
-                    if !(_activity getOrDefault ["massRemoved", false]) then {
+                    [_transport, false, [_seats, _turrets]] remoteExecCall ["A3A_Logistics_fnc_toggleLock", 0, format ["A3A_Logistics_toggleLock%1", _transportKey]];
+                    private _massRemoved = _activity getOrDefault ["massRemoved", []];
+                    if !(_massRemoved param [_cargoIndex, _activity getOrDefault ["massRemoved", false]]) then {
                         private _mass = _transport getVariable ["default_mass", getMass _transport];
                         {_mass = _mass + getMass (_x # 0)} forEach _cargo;
                         [_transport, _mass] remoteExecCall ["setMass", _transport];
@@ -89,16 +86,21 @@ private _finish = {
         };
     };
 
-    private _crateKey = _activity getOrDefault ["crateKey", ""];
+    private _crateKeys = _activity getOrDefault ["crateKeys", []];
+    private _crateKey = _crateKeys param [_cargoIndex, _activity getOrDefault ["crateKey", ""]];
     if (_crateKey != "") then {
         remoteExec ["", format ["A3A_Logistics_load%1", _crateKey]];
         remoteExec ["", format ["A3A_Logistics_toggleLock%1", _crateKey]];
     };
     if (!isNull _crate) then {deleteVehicle _crate};
-    _callbackArgs call _callback;
+    if (_cargoIndex + 1 < count _crates) then {
+        [_activity, _callback, _callbackArgs, _cargoIndex + 1] call FUNC(cleanupCargo);
+    } else {
+        _callbackArgs call _callback;
+    };
 };
 
-private _finishArgs = [_activity, _crate, _transport, _callback, _callbackArgs];
+private _finishArgs = [_activity, _crate, _transport, _callback, _callbackArgs, _cargoIndex, _crates];
 if (!isNull _transport && {_transport getVariable ["LoadingCargo", false]}) then {
     [{
         params ["_transport"];

@@ -26,7 +26,7 @@
 if (!isServer || {!isRemoteExecuted} || {isRemoteExecutedJIP}) exitWith {};
 if !(_this isEqualType [] && {count _this == 3}) exitWith {};
 if !(params [["_operation", "", [""]], ["_player", objNull, [objNull]], ["_id", "", [""]]]) exitWith {};
-if !(_operation in ["establish", "faction", "smuggling", "inspect", "accept", "decline", "deliver", "recover", "status", "use", "stock"]) exitWith {};
+if !(_operation in ["establish", "faction", "smuggling", "inspect", "accept", "decline", "deliver", "relay", "recover", "status", "use", "stock"]) exitWith {};
 
 private _sender = remoteExecutedOwner;
 if (
@@ -81,11 +81,6 @@ private _log = {
 // Protect faction money, arsenal stock, and contract reservation from concurrent requests.
 isNil {
     private _state = localNamespace getVariable QGVAR(state);
-    private _saveState = {
-        localNamespace setVariable [QGVAR(state), _state];
-        [QGVAR(state), +_state] call A3A_fnc_setStatVariable;
-        [] call A3A_fnc_saveLoop;
-    };
 
     if (_operation == "use") exitWith {
         private _commodity = [_id, "commodity"] call FUNC(config);
@@ -120,32 +115,30 @@ isNil {
         if (
             _contract getOrDefault ["status", ""] != CONTRACT_STATUS_ACTIVE
             || {_contract getOrDefault ["failurePending", false]}
+            || {_contract getOrDefault ["stage", ""] != "DELIVERY"}
             || {_id != _contract getOrDefault ["id", ""]}
         ) exitWith {
             LLSTRING(ShipmentNoLongerAvailable) call _reply;
         };
 
         private _buyer = _contract get "buyer";
-        private _crate = _contract get "crate";
+        private _crates = _contract getOrDefault ["crates", []];
+        private _required = _contract getOrDefault ["crateCount", 1];
+        private _present = if (isNull _buyer) then {0} else {{private _crate = _x; !isNull _crate && {alive _crate} && {_crate distance _buyer <= CRATE_DELIVERY_DISTANCE} && {isNull attachedTo _crate} && {isNull ropeAttachedTo _crate} && {!isObjectHidden _crate} && {simulationEnabled _crate}} count _crates};
         if (
             isNull _buyer
             || {!alive _buyer}
-            || {isNull _crate}
-            || {!alive _crate}
+            || {count _crates != _required}
             || {serverTime >= _contract get "deadline"}
             || {_player distance _buyer > BUYER_DISTANCE}
-            || {_crate distance _buyer > CRATE_DELIVERY_DISTANCE}
-            || {!isNull attachedTo _crate}
-            || {!isNull ropeAttachedTo _crate}
-            || {isObjectHidden _crate}
-            || {!simulationEnabled _crate}
+            || _present != _required
         ) exitWith {
-            LLSTRING(DeliveryRequirements) call _reply;
+            format [LLSTRING(DeliveryRequirements), _present, _required] call _reply;
         };
         if (resourcesIsChanging || savingServer) exitWith {
             LLSTRING(TreasuryBusyDelivery) call _reply;
         };
-        if (damage _crate > (_contract getOrDefault ["fragileDamage", 1])) exitWith {
+        if (_crates findIf {damage _x > (_contract getOrDefault ["fragileDamage", 1])} != -1) exitWith {
             _contract set ["failurePending", true];
             _contract set ["failureType", FAILURE_TYPE_CARGO_DAMAGED];
             _contract set ["failureReason", "fragile shipment damaged"];
@@ -174,6 +167,38 @@ isNil {
             _contract get "reputationReward"
         ] call _reply;
         [{[_this # 0] call FUNC(cleanup)}, [_contract]] call CBA_fnc_execNextFrame;
+    };
+
+    if (_operation == "relay") exitWith {
+        private _contract = localNamespace getVariable [QGVAR(contract), createHashMap];
+        if (
+            _contract getOrDefault ["status", ""] != CONTRACT_STATUS_ACTIVE
+            || {_contract getOrDefault ["failurePending", false]}
+            || {_contract getOrDefault ["stage", ""] != "RELAY"}
+            || {_contract getOrDefault ["archetype", ""] != "relay"}
+            || {_id != _contract getOrDefault ["id", ""]}
+        ) exitWith {LLSTRING(ShipmentNoLongerAvailable) call _reply};
+        private _relay = _contract getOrDefault ["relayContact", objNull];
+        private _buyer = _contract getOrDefault ["buyer", objNull];
+        private _crates = _contract getOrDefault ["crates", []];
+        private _required = _contract getOrDefault ["crateCount", 1];
+        private _present = if (isNull _relay) then {0} else {{private _crate = _x; !isNull _crate && {alive _crate} && {_crate distance _relay <= CRATE_DELIVERY_DISTANCE} && {isNull attachedTo _crate} && {isNull ropeAttachedTo _crate} && {!isObjectHidden _crate} && {simulationEnabled _crate}} count _crates};
+        if (
+            isNull _relay || {!alive _relay}
+            || {isNull _buyer || {!alive _buyer}}
+            || {serverTime >= _contract get "deadline"}
+            || {_player distance _relay > BUYER_DISTANCE}
+            || {count _crates != _required || _present != _required}
+        ) exitWith {format [LLSTRING(RelayRequirements), _present, _required] call _reply};
+        _contract set ["stage", "DELIVERY"];
+        [_id, [_buyer, true]] call BIS_fnc_taskSetDestination;
+        [_id, [
+            format [LLSTRING(TaskDelivery), _contract get "payout", A3A_faction_civ get "currencySymbol", _contract get "reputationReward", ceil ((_contract get "duration") / 60)],
+            format [LLSTRING(TaskTitle), ["", LLSTRING(MajorDealPrefix)] select (_contract getOrDefault ["majorDeal", false]), _contract get "archetypeName", _contract get "commodityName"],
+            LLSTRING(Buyer)
+        ]] call BIS_fnc_taskSetDescription;
+        LLSTRING(RelayAccepted) call _reply;
+        INFO_2("Relay advanced contract=%1 player=%2",_id,getPlayerUID _player);
     };
 
     if (_operation == "recover") exitWith {
@@ -235,7 +260,9 @@ isNil {
         };
 
         _state = [true, 0, 0];
-        call _saveState;
+        localNamespace setVariable [QGVAR(state), _state];
+        [QGVAR(state), +_state] call A3A_fnc_setStatVariable;
+        [] call A3A_fnc_saveLoop;
         missionNamespace setVariable [QGVAR(enabled), true, true];
         INFO("Network established.");
         LLSTRING(NetworkEstablished) call _reply;

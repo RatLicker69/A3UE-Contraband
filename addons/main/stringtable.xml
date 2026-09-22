@@ -22,6 +22,18 @@
         <Key ID="STR_ctb_main_AmphetaminesUseMessage">
             <English>* A steady surge of alertness takes hold; fatigue recedes and your thoughts begin to race.</English>
         </Key>
+        <Key ID="STR_ctb_main_ArchetypeBulk">
+            <English>Bulk</English>
+        </Key>
+        <Key ID="STR_ctb_main_ArchetypeDeadDrop">
+            <English>Dead Drop</English>
+        </Key>
+        <Key ID="STR_ctb_main_ArchetypeDirect">
+            <English>Direct</English>
+        </Key>
+        <Key ID="STR_ctb_main_ArchetypeRelay">
+            <English>Relay</English>
+        </Key>
         <Key ID="STR_ctb_main_AreaExposed">
             <English>%1 (exposed)</English>
         </Key>
@@ -85,6 +97,18 @@
         <Key ID="STR_ctb_main_CantUseNow">
             <English>You can't use that right now.</English>
         </Key>
+        <Key ID="STR_ctb_main_ChannelDiverted">
+            <English>Diverted</English>
+        </Key>
+        <Key ID="STR_ctb_main_ChannelImported">
+            <English>Imported</English>
+        </Key>
+        <Key ID="STR_ctb_main_ChannelLocal">
+            <English>Local</English>
+        </Key>
+        <Key ID="STR_ctb_main_ChannelSynthetic">
+            <English>Synthetic</English>
+        </Key>
         <Key ID="STR_ctb_main_Cocaine">
             <English>Cocaine</English>
         </Key>
@@ -107,7 +131,7 @@
             <English>Contraband contacts are already established.</English>
         </Key>
         <Key ID="STR_ctb_main_DeliveryRequirements">
-            <English>Unload and drop the original shipment within 10 meters of the buyer, then speak to the buyer on foot.</English>
+            <English>Unload every original shipment crate within 10 meters of the buyer, then report on foot. Present: %1/%2.</English>
         </Key>
         <Key ID="STR_ctb_main_DeliverySucceeded">
             <English>%1 shipment sold: %2%5.&lt;br/&gt;Revolution: +%3%5.&lt;br/&gt;Personal cut: +%4%5.&lt;br/&gt;Reputation: +%6.</English>
@@ -238,6 +262,12 @@
         <Key ID="STR_ctb_main_KhatUseMessage">
             <English>* A dry, restless alertness builds; you feel energized and more talkative.</English>
         </Key>
+        <Key ID="STR_ctb_main_MajorDeal">
+            <English>Major Deal</English>
+        </Key>
+        <Key ID="STR_ctb_main_MajorDealPrefix">
+            <English>Major</English>
+        </Key>
         <Key ID="STR_ctb_main_MaturityContact">
             <English>Contact</English>
         </Key>
@@ -307,14 +337,17 @@
         <Key ID="STR_ctb_main_NetworkStockNeeds">
             <English>The network doesn't have %2 units of %1 available.</English>
         </Key>
+        <Key ID="STR_ctb_main_None">
+            <English>none</English>
+        </Key>
         <Key ID="STR_ctb_main_OfferBoardTitle">
             <English>Available contracts</English>
         </Key>
         <Key ID="STR_ctb_main_OfferDetails">
-            <English>%1 contract offer&lt;br/&gt;Route: %9 → %10&lt;br/&gt;Supplier: %11 | Distributor: %12&lt;br/&gt;Route exposure: %13&lt;br/&gt;Modifier: %7&lt;br/&gt;Investment: %2%3 | Sale value: %4%3&lt;br/&gt;Route risk: %5 | Heat: %6 | Time: %8 minutes</English>
+            <English>%1 %2 offer&lt;br/&gt;Channel: %3 | Operation: %4 | Modifier: %5&lt;br/&gt;Route: %7&lt;br/&gt;Supplier: %8 | Distributor: %9 | Exposure: %10&lt;br/&gt;Cargo: %6 crate(s)&lt;br/&gt;Investment: %11%12 | Sale value: %13%12&lt;br/&gt;Risk: %14 | Heat: %15 | Time: %16 minutes</English>
         </Key>
         <Key ID="STR_ctb_main_OfferListEntry">
-            <English>%1 — %2 — %3%5 → %4%5</English>
+            <English>%7 %1 — %2/%3 — %4%6 → %5%6</English>
         </Key>
         <Key ID="STR_ctb_main_OfferTitle">
             <English>Contract offer</English>
@@ -339,6 +372,15 @@
         </Key>
         <Key ID="STR_ctb_main_RecoverStash">
             <English>Secure recovered stash</English>
+        </Key>
+        <Key ID="STR_ctb_main_Relay">
+            <English>Relay</English>
+        </Key>
+        <Key ID="STR_ctb_main_RelayAccepted">
+            <English>The relay accepted the shipment. Deliver it to the final buyer.</English>
+        </Key>
+        <Key ID="STR_ctb_main_RelayRequirements">
+            <English>Unload every original shipment crate within 10 meters of the relay, then report on foot. Present: %1/%2.</English>
         </Key>
         <Key ID="STR_ctb_main_RequiresReputation">
             <English>%1 requires %2 Contraband reputation.</English>
@@ -376,6 +418,9 @@
         <Key ID="STR_ctb_main_SmugglingContract">
             <English>Smuggling contract</English>
         </Key>
+        <Key ID="STR_ctb_main_Stash">
+            <English>Stash</English>
+        </Key>
         <Key ID="STR_ctb_main_StatusContract">
             <English>Contraband Network&lt;br/&gt;Reputation: %1 | Heat: %2 | Offers: %3&lt;br/&gt;Demand: %4 (%5) / %6 (%7)&lt;br/&gt;Supply: %8&lt;br/&gt;%9&lt;br/&gt;Contract: %10 — %11 (%12)&lt;br/&gt;Sale value: %13%14 | Risk: %15 | Supply: %16&lt;br/&gt;Route: %17 → %18</English>
         </Key>
@@ -383,7 +428,7 @@
             <English>| Recovery: %1</English>
         </Key>
         <Key ID="STR_ctb_main_StatusNetwork">
-            <English>Locations: %1 | Established+: %2 | Exposed: %3 | Route exposure: %4 %5</English>
+            <English>Locations: %1 | Established+: %2 | Exposed: %3 | Route exposure: %4&lt;br/&gt;Developed channels: %5 %6</English>
         </Key>
         <Key ID="STR_ctb_main_StatusNoContract">
             <English>Contraband Network&lt;br/&gt;Reputation: %1 | Heat: %2 | Offers: %3&lt;br/&gt;Demand: %4 (%5) / %6 (%7)&lt;br/&gt;Supply: %8&lt;br/&gt;%9&lt;br/&gt;Current contract: None</English>
@@ -415,11 +460,26 @@
         <Key ID="STR_ctb_main_TaskDelivery">
             <English>We've arranged a buyer. Deliver the shipment intact, unload and drop it within 10 meters, then select Attempt delivery. Sale value: %1%2 and %3 reputation. Time limit: %4 minutes.</English>
         </Key>
+        <Key ID="STR_ctb_main_TaskDeliveryBulk">
+            <English>Deliver all %1 original crates intact. Unload them within 10 meters of the buyer, then select Attempt delivery. Sale value: %2%3 and %4 reputation. Time limit: %5 minutes.</English>
+        </Key>
         <Key ID="STR_ctb_main_TaskInitial">
             <English>Collect the sealed crate from the supplier and move it to the buyer. Unload and drop it within 10 meters, then select Attempt delivery at the buyer. Sale value: %1%2 and %3 reputation. Time limit: %4 minutes. An unfinished shipment is cancelled on restart.</English>
         </Key>
+        <Key ID="STR_ctb_main_TaskInitialBulk">
+            <English>Collect all %1 sealed crates from the supplier. Every original crate must reach the buyer. Sale value: %2%3 and %4 reputation. Time limit: %5 minutes.</English>
+        </Key>
+        <Key ID="STR_ctb_main_TaskInitialDeadDrop">
+            <English>Recover the pre-positioned stash and deliver the original crate to the buyer. Sale value: %1%2 and %3 reputation. Time limit: %4 minutes.</English>
+        </Key>
+        <Key ID="STR_ctb_main_TaskInitialRelay">
+            <English>Collect the shipment from the supplier, transfer it through %1, then deliver it to the buyer. Sale value: %2%3 and %4 reputation. Time limit: %5 minutes.</English>
+        </Key>
+        <Key ID="STR_ctb_main_TaskRelay">
+            <English>Bring the original shipment to the relay at %1, unload it within 10 meters, and select Transfer shipment. No payment is made at this stage. Time limit: %2 minutes.</English>
+        </Key>
         <Key ID="STR_ctb_main_TaskTitle">
-            <English>%1 contraband shipment</English>
+            <English>%1 %2: %3</English>
         </Key>
         <Key ID="STR_ctb_main_TierLarge">
             <English>Large</English>
@@ -441,6 +501,9 @@
         </Key>
         <Key ID="STR_ctb_main_TramadolUseMessage">
             <English>* The edge comes off the pain, leaving you mildly drowsy and detached.</English>
+        </Key>
+        <Key ID="STR_ctb_main_TransferShipment">
+            <English>Transfer shipment</English>
         </Key>
         <Key ID="STR_ctb_main_TreasuryBusy">
             <English>The treasury is busy. Try again shortly.</English>

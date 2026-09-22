@@ -66,11 +66,19 @@ private _offerCount = [count (_board getOrDefault ["offers", []]), 0] select (
 private _network = localNamespace getVariable [QGVAR(network), []];
 private _established = 0;
 private _exposed = 0;
+private _channelCounts = createHashMap;
 {
-    if ([_x # NETWORK_SUPPLIER_PROGRESS_INDEX] call FUNC(networkLevel) >= 2) then {_established = _established + 1};
+    if ([_x # NETWORK_SUPPLIER_PROGRESS_INDEX] call FUNC(networkLevel) >= 2) then {
+        _established = _established + 1;
+        { _channelCounts set [_x, (_channelCounts getOrDefault [_x, 0]) + 1] } forEach (_x # NETWORK_CHANNELS_INDEX);
+    };
     if ([_x # NETWORK_DISTRIBUTOR_PROGRESS_INDEX] call FUNC(networkLevel) >= 2) then {_established = _established + 1};
     if (([_x # NETWORK_LOCATION_INDEX] call FUNC(locationState)) # 4) then {_exposed = _exposed + 1};
 } forEach _network;
+private _channels = ["", "channels"] call FUNC(config);
+private _developedChannels = (keys _channelCounts) apply {[-(_channelCounts get _x), (_channels get _x) get "name"]};
+_developedChannels sort true;
+private _channelSummary = if (_developedChannels isEqualTo []) then {LLSTRING(None)} else {((_developedChannels select [0, 2]) apply {_x # 1}) joinString ", "};
 private _routes = localNamespace getVariable [QGVAR(routeExposure), []];
 private _maximumExposure = 0;
 {_maximumExposure = _maximumExposure max (_x # ROUTE_EXPOSURE_INDEX)} forEach _routes;
@@ -81,7 +89,7 @@ private _incidentSummary = if (count _incident == 0) then {""} else {
     format [LLSTRING(StatusIncident), _incident getOrDefault ["locationName", LLSTRING(UnknownArea)]]
 };
 private _networkSummary = format [
-    LLSTRING(StatusNetwork), count _network, _established, _exposed, _routeBand, _incidentSummary
+    LLSTRING(StatusNetwork), count _network, _established, _exposed, _routeBand, _channelSummary, _incidentSummary
 ];
 private _summary = [
     _state # STATE_REPUTATION_INDEX, _heatBand, _offerCount,
@@ -99,7 +107,7 @@ private _riskBand = _riskBands # ((floor ((_contract getOrDefault ["finalRisk", 
 private _commodityIndex = _order find (_contract getOrDefault ["commodityId", ""]);
 private _commodity = _commodities get (_order # _commodityIndex);
 format ([LLSTRING(StatusContract)] + _summary + [
-    _contract getOrDefault ["commodityName", LLSTRING(Unknown)],
+    format ["%1%2 %3", ["", LLSTRING(MajorDealPrefix)] select (_contract getOrDefault ["majorDeal", false]), _contract getOrDefault ["archetypeName", LLSTRING(ArchetypeDirect)], _contract getOrDefault ["commodityName", LLSTRING(Unknown)]],
     _contract getOrDefault ["status", LLSTRING(Unknown)],
     _contract getOrDefault ["modifierName", LLSTRING(ModifierRoutine)],
     _contract getOrDefault ["payout", 0], A3A_faction_civ get "currencySymbol", _riskBand,

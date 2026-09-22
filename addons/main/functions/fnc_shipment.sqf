@@ -1,7 +1,7 @@
 #include "../script_component.hpp"
 /*
  * Author: Bobby
- * Generates the physical supplier, buyer, crate, and task for a funded smuggling contract.
+ * Generates the snapshotted contacts, cargo, and task for a funded smuggling contract.
  *
  * Arguments:
  * 0: Contract <HASHMAP>
@@ -15,8 +15,6 @@
  * Public: No
  */
 
-#define CRATE_EMPTY_MIN_DISTANCE 3
-#define CRATE_EMPTY_MAX_DISTANCE 20
 #define MONITOR_DELAY 1
 
 if (!isServer || {isRemoteExecuted}) exitWith {};
@@ -24,14 +22,9 @@ params [["_contract", createHashMap, [createHashMap]]];
 
 private _id = _contract getOrDefault ["id", ""];
 private _current = localNamespace getVariable [QGVAR(contract), createHashMap];
-if (
-    _id == ""
-    || {_id != _current getOrDefault ["id", ""]}
-    || {_contract getOrDefault ["status", ""] != CONTRACT_STATUS_GENERATING}
-) exitWith {
+if (_id == "" || {_id != _current getOrDefault ["id", ""]} || {_contract getOrDefault ["status", ""] != CONTRACT_STATUS_GENERATING}) exitWith {
     INFO_1("Generation ignored stale contract=%1",_id);
 };
-
 private _fail = {
     params ["_reason"];
     _contract set ["failureReason", _reason];
@@ -39,122 +32,88 @@ private _fail = {
     [_contract] call FUNC(cleanup);
 };
 
-private _tierKey = _contract getOrDefault ["tier", ""];
-INFO_2("Generation started contract=%1 tier=%2",_id,_tierKey);
-
+private _archetype = _contract getOrDefault ["archetype", "direct"];
+private _crateCount = _contract getOrDefault ["crateCount", 1];
+private _cargoPositions = _contract getOrDefault ["cargoPositions", []];
 private _supplierPosition = _contract getOrDefault ["supplierPosition", []];
 private _buyerPosition = _contract getOrDefault ["buyerPosition", []];
-private _occupiedSites = _contract getOrDefault ["occupiedSites", []];
+private _relayPosition = _contract getOrDefault ["relayPosition", []];
 if (
     !(_supplierPosition isEqualType [] && {count _supplierPosition >= 2})
     || {!(_buyerPosition isEqualType [] && {count _buyerPosition >= 2})}
-    || {!(_occupiedSites isEqualType [])}
-) exitWith {"stored shipment route unavailable" call _fail};
-INFO_3("Route selected contract=%1 supplier=%2 buyer=%3",_id,_supplierPosition,_buyerPosition);
-
-private _outsideOccupiedSites = {
-    params ["_position"];
-    _occupiedSites findIf {
-        _position distance2D markerPos _x < ([_x] call A3A_fnc_sizeMarker) + SHIPMENT_SITE_CLEARANCE
-    } == -1
-};
-private _cratePosition = _supplierPosition findEmptyPosition [
-    CRATE_EMPTY_MIN_DISTANCE,
-    CRATE_EMPTY_MAX_DISTANCE,
-    "CargoNet_01_box_F"
-];
-if (
-    _cratePosition isEqualTo []
-    || {surfaceIsWater _cratePosition}
-    || {!([_cratePosition] call _outsideOccupiedSites)}
-) exitWith {"shipment crate position unavailable" call _fail};
+    || {_crateCount < 1 || {count _cargoPositions != _crateCount}}
+    || {_cargoPositions findIf {!(_x isEqualType []) || {count _x < 2} || {surfaceIsWater _x}} != -1}
+    || {_archetype == "relay" && {count _relayPosition < 2}}
+) exitWith {"stored shipment structure unavailable" call _fail};
 
 private _contactClass = A3A_faction_civ getOrDefault ["unitMan", ""];
 if !(_contactClass isEqualType "" && _contactClass != "") exitWith {"civilian contact class unavailable" call _fail};
-
 private _group = grpNull;
-isNil {
-    _group = createGroup [civilian, true];
-    _contract set ["group", _group];
-};
+isNil {_group = createGroup [civilian, true]; _contract set ["group", _group]};
 if (isNull _group) exitWith {"civilian group creation failed" call _fail};
 
+private _createContact = {
+    params ["_position", "_key"];
+    private _contact = [_group, _contactClass, _position] call A3A_fnc_createUnit;
+    if (!isNull _contact) then {
+        _contract set [_key, _contact];
+        removeAllWeapons _contact;
+        _contact setBehaviour "CARELESS";
+        {_contact disableAI _x} forEach ["AUTOCOMBAT", "AUTOTARGET", "TARGET", "MOVE"];
+        _contact setUnitPos "UP";
+        doStop _contact;
+    };
+    _contact
+};
 private _supplier = objNull;
-isNil {
-    _supplier = [_group, _contactClass, _supplierPosition] call A3A_fnc_createUnit;
-    _contract set ["supplier", _supplier];
-};
-if (isNull _supplier) exitWith {"supplier creation failed" call _fail};
-
-private _buyer = objNull;
-isNil {
-    _buyer = [_group, _contactClass, _buyerPosition] call A3A_fnc_createUnit;
-    _contract set ["buyer", _buyer];
-};
+if (_archetype != "dead_drop") then {_supplier = [_supplierPosition, "supplier"] call _createContact};
+if (_archetype != "dead_drop" && {isNull _supplier}) exitWith {"supplier creation failed" call _fail};
+private _buyer = [_buyerPosition, "buyer"] call _createContact;
 if (isNull _buyer) exitWith {"buyer creation failed" call _fail};
+private _relayContact = objNull;
+if (_archetype == "relay") then {_relayContact = [_relayPosition, "relayContact"] call _createContact};
+if (_archetype == "relay" && {isNull _relayContact}) exitWith {"relay contact creation failed" call _fail};
 
+private _crates = [];
 {
-    private _contact = _x;
-    removeAllWeapons _contact;
-    _contact setBehaviour "CARELESS";
-    {_contact disableAI _x} forEach ["AUTOCOMBAT", "AUTOTARGET", "TARGET", "MOVE"];
-    _contact setUnitPos "UP";
-    doStop _contact;
-} forEach [_supplier, _buyer];
-
-private _crate = objNull;
-isNil {
-    _crate = createVehicle ["CargoNet_01_box_F", _cratePosition, [], 0, "NONE"];
-    _contract set ["crate", _crate];
-};
-if (isNull _crate) exitWith {"shipment crate creation failed" call _fail};
-
-[_crate, _contract, QGVAR(contract)] call FUNC(prepareCargo);
-INFO_2("Crate created contract=%1 position=%2",_id,getPosWorld _crate);
+    private _crate = createVehicle ["CargoNet_01_box_F", _x, [], 0, "NONE"];
+    if (isNull _crate) exitWith {};
+    _crate setVariable [QGVAR(cargoId), format ["%1_%2", _id, _forEachIndex], true];
+    _crates pushBack _crate;
+    [_crate, _contract, QGVAR(contract), _forEachIndex] call FUNC(prepareCargo);
+    [_crate] call A3A_Logistics_fnc_addLoadAction;
+    [_crate, "crate"] remoteExecCall [QFUNC(actions), 0, _crate];
+} forEach _cargoPositions;
+if (count _crates != _crateCount) exitWith {"shipment cargo creation failed" call _fail};
+_contract set ["crates", _crates];
+_contract set ["crate", _crates # 0];
+INFO_3("Cargo created contract=%1 archetype=%2 crates=%3",_id,_archetype,_crateCount);
 
 private _duration = _contract getOrDefault ["duration", 0];
 if (_duration <= 0) exitWith {"shipment duration unavailable" call _fail};
 _contract set ["deadline", serverTime + _duration];
-
+private _currency = A3A_faction_civ get "currencySymbol";
+private _taskText = switch (_archetype) do {
+    case "bulk": {format [LLSTRING(TaskInitialBulk), _crateCount, _contract get "payout", _currency, _contract get "reputationReward", ceil (_duration / 60)]};
+    case "dead_drop": {format [LLSTRING(TaskInitialDeadDrop), _contract get "payout", _currency, _contract get "reputationReward", ceil (_duration / 60)]};
+    case "relay": {format [LLSTRING(TaskInitialRelay), _contract get "relayName", _contract get "payout", _currency, _contract get "reputationReward", ceil (_duration / 60)]};
+    default {format [LLSTRING(TaskInitial), _contract get "payout", _currency, _contract get "reputationReward", ceil (_duration / 60)]};
+};
+private _taskTarget = [_supplier, _crates # 0] select (_archetype == "dead_drop");
 private _taskCreated = "";
 isNil {
     _taskCreated = [
-        [teamPlayer, civilian],
-        _id,
-        [
-            format [
-                LLSTRING(TaskInitial),
-                _contract get "payout",
-                A3A_faction_civ get "currencySymbol",
-                _contract get "reputationReward",
-                ceil (_duration / 60)
-            ],
-            format [LLSTRING(TaskTitle), _contract get "tierName"],
-            LLSTRING(Supplier)
-        ],
-        [_supplier, true],
-        false,
-        0,
-        true,
-        "meet",
-        true
+        [teamPlayer, civilian], _id,
+        [_taskText, format [LLSTRING(TaskTitle), ["", LLSTRING(MajorDealPrefix)] select (_contract getOrDefault ["majorDeal", false]), _contract get "archetypeName", _contract get "commodityName"], [LLSTRING(Supplier), LLSTRING(Stash)] select (_archetype == "dead_drop")],
+        [_taskTarget, true], false, 0, true, "meet", true
     ] call BIS_fnc_taskCreate;
-
     _contract set ["taskCreated", _taskCreated isEqualType "" && _taskCreated != ""];
 };
+if !(_taskCreated isEqualType "" && _taskCreated != "") exitWith {"task creation failed" call _fail};
 
-if !(_taskCreated isEqualType "" && _taskCreated != "") exitWith {
-    "task creation failed" call _fail
-};
-
-[_crate] call A3A_Logistics_fnc_addLoadAction;
-[_crate, "crate"] remoteExecCall [QFUNC(actions), 0, _crate];
 [_buyer, "buyer", _id] remoteExecCall [QFUNC(actions), 0, _buyer];
-
-isNil {
-    _contract set ["status", CONTRACT_STATUS_ACTIVE];
-};
-_contract set ["taskAdvanced", false];
+if (_archetype == "relay") then {[_relayContact, "relay", _id] remoteExecCall [QFUNC(actions), 0, _relayContact]};
+isNil {_contract set ["status", CONTRACT_STATUS_ACTIVE]};
+_contract set ["stage", "PICKUP"];
 INFO_2("Contract ACTIVE contract=%1 deadline=%2",_id,_contract get "deadline");
-
 [FUNC(monitorShipment), [_contract], MONITOR_DELAY] call CBA_fnc_waitAndExecute;

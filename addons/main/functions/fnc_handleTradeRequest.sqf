@@ -102,7 +102,7 @@ switch (_operation) do {
         [_player, _state, _sender, _reply, _log] call FUNC(generateOffers);
     };
     case "accept": {
-        [_player, _id, _sender, _reply, _log] call FUNC(acceptOffer);
+        [_id, _sender, _reply, _log] call FUNC(acceptOffer);
     };
     case "inspect": {
         private _board = localNamespace getVariable [QGVAR(offerBoard), createHashMap];
@@ -121,12 +121,20 @@ switch (_operation) do {
         private _destinationName = _offer getOrDefault ["destinationName", LLSTRING(UnknownArea)];
         if (_offer getOrDefault ["originExposed", false]) then {_originName = format [LLSTRING(AreaExposed), _originName]};
         if (_offer getOrDefault ["destinationExposed", false]) then {_destinationName = format [LLSTRING(AreaExposed), _destinationName]};
+        private _relayName = _offer getOrDefault ["relayName", ""];
+        if (_offer getOrDefault ["relayExposed", false]) then {_relayName = format [LLSTRING(AreaExposed), _relayName]};
+        private _route = if (_relayName == "") then {
+            format ["%1 → %2", _originName, _destinationName]
+        } else {
+            format ["%1 → %2 → %3", _originName, _relayName, _destinationName]
+        };
         [_player, "offer", _id, [
-            _offer get "commodityName", _offer get "cost", _offer get "payout",
+            _offer get "commodityName", _offer get "sourceProfileName", _offer get "archetypeName",
+            ["", LLSTRING(MajorDeal)] select (_offer getOrDefault ["majorDeal", false]),
+            _offer get "modifierName", _offer get "crateCount", _offer get "cost", _offer get "payout",
             _riskBands # ((floor ((_offer get "finalRisk") / 25)) min 3),
             _heatBands # ((floor ((_offer get "heatAtCreation") / 25)) min 3),
-            _offer get "modifierName", ceil ((_offer get "duration") / 60),
-            _originName, _destinationName,
+            ceil ((_offer get "duration") / 60), _route,
             _maturity # (_offer getOrDefault ["supplierLevel", 0]),
             _maturity # (_offer getOrDefault ["distributorLevel", 0]),
             _exposureBands # ((floor ((_offer getOrDefault ["routeExposure", 0]) / 25)) min 3)
