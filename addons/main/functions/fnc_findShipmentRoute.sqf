@@ -16,6 +16,8 @@
  * Public: No
  */
 
+if (!isServer || {isRemoteExecuted}) exitWith {};
+
 #define MINIMUM_ROUTE_DISTANCE 2000
 #define MISSION_DISTANCE_MARGIN 3000
 #define BUYER_DISTANCE_MARGIN 200
@@ -43,6 +45,27 @@ private _networkConfig = ["", "network"] call FUNC(config);
 private _routeConfig = ["", "routeExposure"] call FUNC(config);
 private _profileId = _contract getOrDefault ["sourceProfile", "local"];
 private _profile = (["", "channels"] call FUNC(config)) getOrDefault [_profileId, createHashMap];
+private _categories = _profile getOrDefault ["preferredCategories", []];
+private _weights = _profile getOrDefault ["preferredWeights", []];
+private _fallback = _profile getOrDefault ["fallbackCategories", []];
+private _limits = [_routeConfig getOrDefault ["maximum", -1], (["", "heat"] call FUNC(config)) getOrDefault ["maximum", -1], _profile getOrDefault ["fallbackWeight", -1]];
+if (
+    _hqPosition findIf {!(_x isEqualType 0) || {!finite _x}} != -1
+    || {_hqPosition isEqualTo [0, 0, 0]} || {!finite distanceMission || distanceMission <= 0}
+    || {count _profile == 0} || {!(_categories isEqualType [] && {_weights isEqualType []} && {_fallback isEqualType []})}
+    || {count _categories != count _weights}
+    || {_weights findIf {!(_x isEqualType 0) || {!finite _x || _x < 0}} != -1}
+    || {(_categories + _fallback) findIf {!(_x isEqualType "")} != -1}
+    || {_limits findIf {!(_x isEqualType 0) || {!finite _x || _x <= 0}} != -1}
+) exitWith {[]};
+private _validPosition = {
+    params ["_position"];
+    _position isEqualType [] && {count _position in [2, 3]}
+    && {_position findIf {!(_x isEqualType 0) || {!finite _x}} == -1}
+    && {_position distance2D [0, 0, 0] > 0}
+    && {_position # 0 >= 0 && {_position # 0 <= worldSize} && {_position # 1 >= 0} && {_position # 1 <= worldSize}}
+    && {!surfaceIsWater _position}
+};
 private _markersForCategory = {
     switch (_this) do {
         case "city": {citiesX}; case "control": {controlsX}; case "outpost": {outposts};
@@ -53,7 +76,7 @@ private _markersForCategory = {
 };
 private _validMarker = {
     params ["_marker"];
-    !(_marker in destroyedSites)
+    _marker isEqualType "" && _marker != "" && {!(_marker in destroyedSites)}
     && {markerPos _marker isNotEqualTo [0, 0, 0]}
     && {markerPos _marker distance2D _hqPosition <= distanceMission + MISSION_DISTANCE_MARGIN}
 };
@@ -95,12 +118,14 @@ while {_weightedAnchors isNotEqualTo [] && {count _anchors < MAX_ANCHORS}} do {
     private _selected = selectRandomWeighted _weightedAnchors;
     _anchors pushBack _selected;
     private _index = _weightedAnchors find _selected;
+    if (_index == -1) exitWith {_anchors = []};
     _weightedAnchors deleteRange [_index, 2];
 };
 
 private _towns = (citiesX - destroyedSites) select {[_x] call _validMarker};
+if (_anchors isEqualTo [] || {_towns isEqualTo []}) exitWith {[]};
 private _clearanceSites = (outposts + controlsX + seaports + milbases + airportsX + factories + resourcesX + milAdministrationsX) select {
-    sidesX getVariable [_x, sideUnknown] in [Occupants, Invaders] && {markerPos _x isNotEqualTo [0, 0, 0]}
+    !(_x in destroyedSites) && {sidesX getVariable [_x, sideUnknown] in [Occupants, Invaders]} && {markerPos _x isNotEqualTo [0, 0, 0]}
 };
 private _outsideOccupiedSites = {
     params ["_position"];
@@ -112,7 +137,7 @@ private _riskSites = ((citiesX + _clearanceSites) arrayIntersect (citiesX + _cle
 private _exposureFor = {
     params ["_origin", "_destination"];
     private _index = _routes findIf {_x # ROUTE_ORIGIN_INDEX == _origin && {_x # ROUTE_DESTINATION_INDEX == _destination}};
-    [0, (_routes # _index) # ROUTE_EXPOSURE_INDEX] select (_index != -1)
+    if (_index == -1) then {0} else {(_routes # _index) # ROUTE_EXPOSURE_INDEX}
 };
 private _contractId = _contract getOrDefault ["id", ""];
 private _tierKey = _contract getOrDefault ["tier", "small"];
@@ -122,6 +147,8 @@ private _heat = 0 max ((_contract getOrDefault ["heat", 0]) min _maximumHeat);
 private _heatRatio = _heat / _maximumHeat;
 private _hardRouteChance = 0.1 max ((0.1 + 0.8 * _heatRatio + (_contract getOrDefault ["routeBias", 0])) min 0.9);
 private _relayConfig = (["", "archetypes"] call FUNC(config)) get "relay";
+private _maximumDetour = _relayConfig getOrDefault ["maximumDetourMultiplier", 0];
+if (!(_maximumDetour isEqualType 0) || {!finite _maximumDetour || _maximumDetour <= 1}) exitWith {[]};
 INFO_3("Candidates contract=%1 anchors=%2 towns=%3",_contractId,count _anchors,count _towns);
 
 private _candidates = [];
@@ -131,17 +158,19 @@ private _candidates = [];
     private _origin = markerPos _originId;
     private _radius = [_originId] call A3A_fnc_sizeMarker;
     private _supplierPosition = [_origin, _radius + SUPPLIER_MIN_OFFSET, _radius + SUPPLIER_MAX_OFFSET, SAFE_POSITION_OBJECT_DISTANCE, 0, SAFE_POSITION_GRADIENT, 0, [], [[0, 0, 0], [0, 0, 0]]] call BIS_fnc_findSafePos;
-    if (_supplierPosition isEqualTo [0, 0, 0] || {surfaceIsWater _supplierPosition} || {!([_supplierPosition] call _outsideOccupiedSites)}) then {continue};
+    if (!([_supplierPosition] call _validPosition) || {!([_supplierPosition] call _outsideOccupiedSites)}) then {continue};
+    _supplierPosition set [2, 0];
     private _buyers = _towns select {_x != _originId && {markerPos _x distance2D _supplierPosition >= MINIMUM_ROUTE_DISTANCE + BUYER_DISTANCE_MARGIN}};
     if (_buyers isEqualTo []) then {continue};
     private _destinationId = selectRandom _buyers;
     private _buyerPosition = [markerPos _destinationId, BUYER_MIN_OFFSET, BUYER_MAX_OFFSET, SAFE_POSITION_OBJECT_DISTANCE, 0, SAFE_POSITION_GRADIENT, 0, [], [[0, 0, 0], [0, 0, 0]]] call BIS_fnc_findSafePos;
-    if (_buyerPosition isEqualTo [0, 0, 0] || {surfaceIsWater _buyerPosition} || {!([_buyerPosition] call _outsideOccupiedSites)} || {_supplierPosition distance2D _buyerPosition < MINIMUM_ROUTE_DISTANCE}) then {continue};
+    if (!([_buyerPosition] call _validPosition) || {!([_buyerPosition] call _outsideOccupiedSites)} || {_supplierPosition distance2D _buyerPosition < MINIMUM_ROUTE_DISTANCE}) then {continue};
+    _buyerPosition set [2, 0];
     private _cargoPositions = [];
     for "_attempt" from 0 to 11 do {
         if (count _cargoPositions >= 3) exitWith {};
         private _position = [_supplierPosition, 5, 30, SAFE_POSITION_OBJECT_DISTANCE, 0, SAFE_POSITION_GRADIENT, 0, [], [[0, 0, 0], [0, 0, 0]]] call BIS_fnc_findSafePos;
-        if (_position isNotEqualTo [0, 0, 0] && {!surfaceIsWater _position} && {[_position] call _outsideOccupiedSites} && {_cargoPositions findIf {_x distance2D _position < 4} == -1}) then {_cargoPositions pushBack _position};
+        if ([_position] call _validPosition && {[_position] call _outsideOccupiedSites} && {_cargoPositions findIf {_x distance2D _position < 4} == -1}) then {_position set [2, 0]; _cargoPositions pushBack _position};
     };
     if (_cargoPositions isEqualTo []) then {continue};
 
@@ -159,6 +188,7 @@ private _candidates = [];
     };
     private _originState = [_originId] call FUNC(locationState);
     private _destinationState = [_destinationId] call FUNC(locationState);
+    if (!(_originState # 0) || {!(_destinationState # 0)}) then {continue};
     private _originIndex = _network findIf {_x # NETWORK_LOCATION_INDEX == _originId};
     private _destinationIndex = _network findIf {_x # NETWORK_LOCATION_INDEX == _destinationId};
     private _supplierProgress = if (_originIndex == -1) then {0} else {(_network # _originIndex) # NETWORK_SUPPLIER_PROGRESS_INDEX};
@@ -189,7 +219,10 @@ private _candidates = [];
         private _relayMin = [BUYER_MIN_OFFSET, _relayRadius + SUPPLIER_MIN_OFFSET] select (_relayState # 4);
         private _relayMax = [BUYER_MAX_OFFSET, _relayRadius + SUPPLIER_MAX_OFFSET] select (_relayState # 4);
         private _relayPosition = [markerPos _relayId, _relayMin, _relayMax, SAFE_POSITION_OBJECT_DISTANCE, 0, SAFE_POSITION_GRADIENT, 0, [], [[0, 0, 0], [0, 0, 0]]] call BIS_fnc_findSafePos;
-        if (_relayPosition isEqualTo [0, 0, 0] || {surfaceIsWater _relayPosition} || {!([_relayPosition] call _outsideOccupiedSites)}) then {continue};
+        if (!([_relayPosition] call _validPosition) || {!([_relayPosition] call _outsideOccupiedSites)} || {_supplierPosition distance2D _relayPosition < BUYER_MAX_OFFSET} || {_buyerPosition distance2D _relayPosition < BUYER_MAX_OFFSET}) then {continue};
+        _relayPosition set [2, 0];
+        _detour = (_supplierPosition distance2D _relayPosition) + (_relayPosition distance2D _buyerPosition);
+        if (_detour > _routeDistance * _maximumDetour) then {continue};
         private _firstExposure = [_originId, _relayId] call _exposureFor;
         private _secondExposure = [_relayId, _destinationId] call _exposureFor;
         private _relayExposure = (_firstExposure + _secondExposure) / 2;

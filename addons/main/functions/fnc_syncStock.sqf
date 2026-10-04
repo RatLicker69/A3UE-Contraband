@@ -15,7 +15,7 @@
  * Public: No
  */
 
-if (!isServer) exitWith {};
+if (!isServer || {isRemoteExecuted}) exitWith {};
 params [["_reschedule", false, [true]]];
 
 private _run = {
@@ -52,8 +52,9 @@ private _run = {
         );
         if (_current != _wanted && {[_trader, _itemClass, _wanted - _current] call HALs_store_fnc_setTraderStock}) then {
             _traderChanged = true;
+            _current = _wanted;
         };
-        _observed set [_forEachIndex, _wanted];
+        _observed set [_forEachIndex, _current];
     } forEach _order;
 
     localNamespace setVariable [QGVAR(observedStock), _observed];

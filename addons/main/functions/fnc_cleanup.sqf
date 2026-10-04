@@ -21,11 +21,25 @@
 if (!isServer || {isRemoteExecuted}) exitWith {};
 params [["_contract", createHashMap, [createHashMap]]];
 
+if !(_contract isEqualRef (localNamespace getVariable [QGVAR(contract), createHashMap])) exitWith {};
+if (canSuspend) exitWith {[FUNC(cleanup), _this] call CBA_fnc_execNextFrame};
+if (savingServer || resourcesIsChanging) exitWith {
+    if (_contract getOrDefault ["status", ""] == CONTRACT_STATUS_ACTIVE) then {_contract set ["failurePending", true]};
+    if !(_contract getOrDefault ["cleanupQueued", false]) then {
+        _contract set ["cleanupQueued", true];
+        [{
+            params ["_contract"];
+            _contract set ["cleanupQueued", false];
+            [_contract] call FUNC(cleanup);
+        }, [_contract], 1] call CBA_fnc_waitAndExecute;
+    };
+};
+
 private _id = _contract getOrDefault ["id", ""];
 private _status = "";
 isNil {
     private _current = localNamespace getVariable [QGVAR(contract), createHashMap];
-    if (_id == "" || {_id != _current getOrDefault ["id", ""]}) exitWith {};
+    if (_id == "" || {!(_contract isEqualRef _current)} || {_id != _current getOrDefault ["id", ""]}) exitWith {};
     if (_current getOrDefault ["status", ""] == CONTRACT_STATUS_CLEANUP) exitWith {};
     _status = _current getOrDefault ["status", ""];
     _current set ["status", CONTRACT_STATUS_CLEANUP];
@@ -42,6 +56,22 @@ if (_contract getOrDefault ["taskCreated", false]) then {
     [_id, QUOTE(PREFIX), _result] call A3A_fnc_taskSetState;
 };
 
+private _refunded = false;
+private _escrow = localNamespace getVariable [QGVAR(escrow), []];
+private _validEscrow = _escrow isEqualType [] && {count _escrow == 2}
+    && {_escrow # 0 == _id} && {_escrow # 1 isEqualType 0}
+    && {finite (_escrow # 1)} && {_escrow # 1 > 0}
+    && {_escrow # 1 == (_contract getOrDefault ["cost", -1])};
+if (_generationFailure && _validEscrow) then {
+    [0, _escrow # 1] call A3A_fnc_resourcesFIA;
+    _refunded = true;
+    INFO_3("Refund issued contract=%1 amount=%2 reason=%3",_id,_escrow # 1,_reason);
+};
+if (_validEscrow) then {
+    localNamespace setVariable [QGVAR(escrow), []];
+    [QGVAR(escrow), []] call A3A_fnc_setStatVariable;
+    _saveRequired = true;
+};
 private _state = localNamespace getVariable [QGVAR(state), []];
 if (_status in [CONTRACT_STATUS_ACTIVE, CONTRACT_STATUS_SUCCEEDED] && {count _state == STATE_FIELD_COUNT}) then {
     private _heatConfig = ["", "heat"] call FUNC(config);
@@ -79,6 +109,7 @@ if (_status in [CONTRACT_STATUS_ACTIVE, CONTRACT_STATUS_SUCCEEDED]) then {
     private _order = ["", "order"] call FUNC(config);
     private _commodityIndex = _order find (_contract getOrDefault ["commodityId", ""]);
     private _market = localNamespace getVariable [QGVAR(market), []];
+    [false] call FUNC(syncStock);
     private _stock = localNamespace getVariable [QGVAR(stock), []];
     if (_commodityIndex != -1 && {count _market == count _order} && {count _stock == count _order}) then {
         private _marketConfig = ["", "market"] call FUNC(config);
@@ -159,22 +190,6 @@ if (_status in [CONTRACT_STATUS_ACTIVE, CONTRACT_STATUS_SUCCEEDED]) then {
     _saveRequired = true;
 };
 
-private _refunded = false;
-private _escrow = localNamespace getVariable [QGVAR(escrow), []];
-private _validEscrow = _escrow isEqualType [] && {count _escrow == 2}
-    && {_escrow # 0 == _id} && {_escrow # 1 isEqualType 0}
-    && {finite (_escrow # 1)} && {_escrow # 1 > 0}
-    && {_escrow # 1 == (_contract getOrDefault ["cost", -1])};
-if (_generationFailure && _validEscrow) then {
-    [0, _escrow # 1] call A3A_fnc_resourcesFIA;
-    _refunded = true;
-    INFO_3("Refund issued contract=%1 amount=%2 reason=%3",_id,_escrow # 1,_reason);
-};
-if (_validEscrow) then {
-    localNamespace setVariable [QGVAR(escrow), []];
-    [QGVAR(escrow), []] call A3A_fnc_setStatVariable;
-    _saveRequired = true;
-};
 if (_saveRequired) then {[] call A3A_fnc_saveLoop};
 
 if (_result == "FAILED") then {
@@ -198,7 +213,7 @@ private _finish = {
     } else {
         [_id, QUOTE(PREFIX), "DELETED"] call A3A_fnc_taskUpdate;
     };
-    localNamespace setVariable [QGVAR(contract), nil];
+    if (_contract isEqualRef (localNamespace getVariable [QGVAR(contract), createHashMap])) then {localNamespace setVariable [QGVAR(contract), nil]};
     INFO_4("Cleanup completed contract=%1 priorStatus=%2 result=%3 reason=%4",_id,_status,_result,_reason);
 };
 [

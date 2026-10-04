@@ -31,6 +31,8 @@ params [
     ["_details", [], [[]]]
 ];
 
+if (!isRemoteExecuted && _kind != "commander") exitWith {};
+if (isRemoteExecutedJIP && {!(_kind in ["buyer", "crate", "relay", "recovery"])}) exitWith {};
 if (isNull _object) exitWith {};
 
 if (_kind == "board") exitWith {

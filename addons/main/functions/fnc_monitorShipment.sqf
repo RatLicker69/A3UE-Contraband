@@ -23,12 +23,20 @@ params [["_contract", createHashMap, [createHashMap]]];
 
 private _id = _contract getOrDefault ["id", ""];
 private _current = localNamespace getVariable [QGVAR(contract), createHashMap];
-if (_id == "" || {_id != _current getOrDefault ["id", ""]}) exitWith {};
+if (_id == "" || {!(_contract isEqualRef _current)} || {_id != _current getOrDefault ["id", ""]}) exitWith {};
 private _status = _contract getOrDefault ["status", ""];
-if (_status != CONTRACT_STATUS_ACTIVE) exitWith {[_contract] call FUNC(cleanup)};
+if (_status != CONTRACT_STATUS_ACTIVE || {_contract getOrDefault ["failurePending", false]}) exitWith {[_contract] call FUNC(cleanup)};
+
+private _failure = [_contract] call FUNC(shipmentFailure);
+if (_failure isNotEqualTo []) exitWith {
+    _contract set ["failurePending", true];
+    _contract set ["failureType", _failure # 0];
+    _contract set ["failureReason", _failure # 1];
+    WARNING_2("ACTIVE shipment failed contract=%1 reason=%2",_id,_failure # 1);
+    [_contract] call FUNC(cleanup);
+};
 
 private _crates = _contract getOrDefault ["crates", []];
-private _supplier = _contract getOrDefault ["supplier", objNull];
 private _buyer = _contract getOrDefault ["buyer", objNull];
 private _relay = _contract getOrDefault ["relayContact", objNull];
 private _stage = _contract getOrDefault ["stage", "PICKUP"];
@@ -60,38 +68,4 @@ if (_stage == "PICKUP" && {_crates isNotEqualTo []}) then {
     };
 };
 
-private _failure = [];
-if (serverTime >= _contract getOrDefault ["deadline", 0]) then {
-    _failure = [FAILURE_TYPE_TIMEOUT, "shipment timed out"];
-} else {
-    private _lostIndex = _crates findIf {isNull _x || {!alive _x}};
-    private _damagedIndex = _crates findIf {!isNull _x && {damage _x > (_contract getOrDefault ["fragileDamage", 1])}};
-    if (_lostIndex != -1) then {
-        _failure = [FAILURE_TYPE_CARGO_LOST, format ["shipment crate %1 lost", _lostIndex]];
-    } else {
-        if (_damagedIndex != -1) then {
-            _failure = [FAILURE_TYPE_CARGO_DAMAGED, format ["shipment crate %1 damaged", _damagedIndex]];
-        } else {
-            if (isNull _buyer || {!alive _buyer}) then {
-                _failure = [FAILURE_TYPE_BUYER_LOST, "buyer lost"];
-            } else {
-                if (_stage == "PICKUP" && _archetype != "dead_drop" && {isNull _supplier || {!alive _supplier}}) then {
-                    _failure = [FAILURE_TYPE_SUPPLIER_LOST, "supplier lost before pickup"];
-                } else {
-                    if (_archetype == "relay" && {_stage in ["PICKUP", "RELAY"]} && {isNull _relay || {!alive _relay}}) then {
-                        _failure = [FAILURE_TYPE_RELAY_LOST, "relay contact lost before transfer"];
-                    };
-                };
-            };
-        };
-    };
-};
-
-if (_failure isNotEqualTo []) exitWith {
-    _failure params ["_failureType", "_failureReason"];
-    _contract set ["failureType", _failureType];
-    _contract set ["failureReason", _failureReason];
-    WARNING_2("ACTIVE shipment failed contract=%1 reason=%2",_id,_failureReason);
-    [_contract] call FUNC(cleanup);
-};
 [FUNC(monitorShipment), [_contract], MONITOR_DELAY] call CBA_fnc_waitAndExecute;

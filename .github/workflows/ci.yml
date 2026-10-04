@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+  pull_request:
 
 permissions:
   contents: read
@@ -22,6 +23,9 @@ jobs:
 
       - name: Validate repository invariants
         run: python tools/validate_source.py
+
+      - name: Test validator rejection cases
+        run: python tools/test_validate_source.py
 
       - name: Setup HEMTT
         uses: arma-actions/hemtt@v1

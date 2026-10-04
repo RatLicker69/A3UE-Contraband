@@ -1,15 +1,17 @@
 // Server-only, non-destructive lifecycle watcher. Start before funding a test shipment.
 if (!isServer) exitWith {diag_log "[ctb][TEST] FAIL watch_contract must run on the server"};
+// Polling can miss same-frame transitions; accept only their forward transitive closure.
 private _allowed = createHashMapFromArray [
-    ["", ["GENERATING"]], ["GENERATING", ["ACTIVE", "CLEANUP"]],
-    ["ACTIVE", ["SUCCEEDED", "CLEANUP"]], ["SUCCEEDED", ["CLEANUP"]], ["CLEANUP", [""]]
+    ["", ["GENERATING", "ACTIVE", "SUCCEEDED", "CLEANUP"]], ["GENERATING", ["ACTIVE", "SUCCEEDED", "CLEANUP", ""]],
+    ["ACTIVE", ["SUCCEEDED", "CLEANUP", ""]], ["SUCCEEDED", ["CLEANUP", ""]], ["CLEANUP", [""]]
 ];
+private _complete = false;
 private _previous = "";
 private _previousStage = "";
 private _id = "";
 private _marketConfig = ["", "market"] call ctb_fnc_config;
 private _deadline = diag_tickTime + 7200;
-while {diag_tickTime < _deadline} do {
+while {!_complete && {diag_tickTime < _deadline}} do {
     private _contract = localNamespace getVariable ["ctb_contract", createHashMap];
     private _status = if (count _contract == 0) then {""} else {_contract getOrDefault ["status", ""]};
     private _stage = _contract getOrDefault ["stage", ""];
@@ -55,12 +57,19 @@ while {diag_tickTime < _deadline} do {
             )];
         };
         _previous = _status;
-        if (_status == "" && {_id != ""}) exitWith {};
+        if (_status == "" && _id != "") then {_complete = true};
     };
     if (_stage != _previousStage) then {
+        if (_status == "ACTIVE") then {
+            private _stages = if (_contract getOrDefault ["archetype", ""] == "relay") then {["PICKUP", "RELAY", "DELIVERY"]} else {["PICKUP", "DELIVERY"]};
+            private _index = _stages find _stage;
+            private _oldIndex = _stages find _previousStage;
+            diag_log format ["[ctb][TEST] %1 stage cannot regress", ["FAIL", "PASS"] select (_index >= 0 && _index >= _oldIndex)];
+        };
         diag_log format ["[ctb][TEST] INFO contract=%1 stage %2 -> %3", _id, _previousStage, _stage];
         _previousStage = _stage;
     };
     sleep 0.25;
 };
 if (_id == "") then {diag_log "[ctb][TEST] FAIL lifecycle watcher saw no contract"};
+if (!_complete && {diag_tickTime >= _deadline}) then {diag_log "[ctb][TEST] FAIL lifecycle watcher timed out"};

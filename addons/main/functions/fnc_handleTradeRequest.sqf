@@ -22,6 +22,8 @@
  * Public: No
  */
 
+if (!isServer || {isRemoteExecuted}) exitWith {};
+
 
 params [
     ["_operation", "", [""]],
@@ -51,7 +53,7 @@ if (_operation == "faction") exitWith {
         format [LLSTRING(NetworkStockNeeds), _commodity get "displayName", _quantity] call _reply;
     };
 
-    // ponytail: relies on Antistasi JNA private jna_dataList tab storage, replace when upstream exposes a supported arsenal stock query API
+    // ponytail: A3UE v12.0.3 JNA exposes no stock query; reads private jna_dataList. Replace when upstream exposes a supported arsenal stock query API
     if (
         isNil "jn_fnc_arsenal_itemType"
         || {isNil "jn_fnc_arsenal_itemCount"}
@@ -62,16 +64,19 @@ if (_operation == "faction") exitWith {
 
     private _itemClass = _commodity get "itemClass";
     private _tab = _itemClass call jn_fnc_arsenal_itemType;
-    if (_tab < 0) exitWith {
+    if (!(_tab isEqualType 0) || {!finite _tab || _tab < 0 || _tab != floor _tab}) exitWith {
         LLSTRING(InvalidArsenalCategory) call _reply;
     };
-    if (isNil "jna_dataList" || {!(jna_dataList isEqualType [])} || {_tab >= count jna_dataList}) exitWith {
+    if (isNil "jna_dataList" || {!(jna_dataList isEqualType [])} || {_tab >= count jna_dataList} || {!(jna_dataList # _tab isEqualType [])}) exitWith {
         LLSTRING(ArsenalStateUnavailable) call _reply;
     };
 
     private _currentQuantity = [jna_dataList # _tab, _itemClass] call jn_fnc_arsenal_itemCount;
     if (_currentQuantity == -1) exitWith {
         LLSTRING(UnlimitedConsumable) call _reply;
+    };
+    if (!(_currentQuantity isEqualType 0) || {!finite _currentQuantity || _currentQuantity < 0 || _currentQuantity != floor _currentQuantity}) exitWith {
+        LLSTRING(ArsenalStateUnavailable) call _reply;
     };
 
     _stock set [_stockIndex, (_stock # _stockIndex) - _quantity];

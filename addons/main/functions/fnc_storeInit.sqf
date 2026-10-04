@@ -22,7 +22,7 @@ if (!hasInterface || {isRemoteExecuted}) exitWith {};
     private _display = uiNamespace getVariable ["HALs_store_display", displayNull];
     if (isNull _display) exitWith {};
 
-    // ponytail: relies on HALs private price cache, replace when HALs exposes a supported fixed-price hook or changes its pricing internals
+    // ponytail: HALs bundled with A3UE v12.0.3 uses a private price cache; replace when HALs exposes a supported fixed-price hook or changes its pricing internals
     if (isNil "HALs_store_item_price" || {isNil "HALs_store_fnc_hashSet"} || {isNil "HALs_store_fnc_main"}) exitWith {
         WARNING("HALs store internals changed; fixed Contraband pricing wasn't applied.");
     };

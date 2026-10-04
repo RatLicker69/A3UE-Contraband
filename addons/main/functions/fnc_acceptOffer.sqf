@@ -18,6 +18,8 @@
  * Public: No
  */
 
+if (!isServer || {isRemoteExecuted}) exitWith {};
+
 params [
     ["_id", "", [""]],
     ["_sender", 0, [0]],
@@ -47,7 +49,9 @@ if (savingServer || resourcesIsChanging) exitWith {
 private _offer = _offers # _index;
 private _archetypeId = _offer getOrDefault ["archetype", ""];
 private _cost = _offer getOrDefault ["cost", 0];
-private _valid = _cost > 0
+private _payout = _offer getOrDefault ["payout", 0];
+private _valid = _cost isEqualType 0 && {finite _cost && _cost > 0} && {_cost == floor _cost}
+    && {_payout isEqualType 0 && {finite _payout && _payout >= _cost} && {_payout == floor _payout}}
     && {([_offer getOrDefault ["originId", ""]] call FUNC(locationState)) # 0}
     && {([_offer getOrDefault ["destinationId", ""]] call FUNC(locationState)) # 0}
     && {
@@ -67,7 +71,7 @@ if ((server getVariable ["resourcesFIA", 0]) < _cost) exitWith {
     format [LLSTRING(ShipmentNeeds), _cost, A3A_faction_civ get "currencySymbol"] call _reply;
 };
 
-private _taskId = format ["%1_%2", QUOTE(PREFIX), A3A_taskCount];
+private _taskId = format ["%1_%2", QUOTE(PREFIX), A3A_taskCount toFixed 0];
 private _contract = createHashMapFromArray ((keys _offer) apply {[_x, _offer get _x]});
 _contract set ["id", _taskId];
 _contract set ["status", CONTRACT_STATUS_GENERATING];
@@ -92,7 +96,8 @@ format [
     [_contract] call FUNC(shipment);
     private _current = localNamespace getVariable [QGVAR(contract), createHashMap];
     if (
-        (_contract get "id") == (_current getOrDefault ["id", ""])
+        _contract isEqualRef _current
+        && {(_contract get "id") == (_current getOrDefault ["id", ""])}
         && {_current getOrDefault ["status", ""] == CONTRACT_STATUS_GENERATING}
     ) then {
         _current set ["failureReason", "generation worker exited before completion"];

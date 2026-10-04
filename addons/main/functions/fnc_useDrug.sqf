@@ -6,12 +6,15 @@
  * Arguments:
  * 0: Commodity identifier, empty for rejection <STRING>
  * 1: Server reply message, empty for success <STRING>
+ * 2: Authorized unit <OBJECT>
+ * 3: Authorization token <NUMBER>
+ * 4: Server authorization time <NUMBER>
  *
  * Return Value:
  * None
  *
  * Example:
- * ["cannabis", ""] remoteExecCall [QFUNC(useDrug), owner _player] // Run on the server.
+ * ["cannabis", "", _player, _token, serverTime] remoteExecCall [QFUNC(useDrug), owner _player] // Run on the server.
  *
  * Public: Yes
  */
@@ -20,13 +23,16 @@
 
 if (!hasInterface || {!isRemoteExecuted} || {isRemoteExecutedJIP}) exitWith {};
 if (remoteExecutedOwner != SERVER_OWNER_ID) exitWith {};
-if !(params [["_commodityId", "", [""]], ["_message", "", [""]]]) exitWith {};
+if !(params [
+    ["_commodityId", "", [""]], ["_message", "", [""]], ["_unit", objNull, [objNull]],
+    ["_authorization", -1, [0]], ["_authorizedAt", -1, [0]]
+]) exitWith {};
+if (_unit != player || {isNull _unit} || {!local _unit} || {!alive _unit}) exitWith {};
 if (_message != "") exitWith {
     systemChat _message;
 };
 
-private _unit = player;
-if (isNull _unit || {!local _unit} || {!alive _unit}) exitWith {};
+if (_authorization <= (_unit getVariable [QGVAR(lastDrugAuthorization), -1]) || {!finite _authorization} || {!finite _authorizedAt}) exitWith {};
 
 private _commodity = [_commodityId, "commodity"] call FUNC(config);
 if (count _commodity == 0) exitWith {
@@ -40,27 +46,12 @@ if (count _profile == 0) exitWith {
     _unit setVariable [QGVAR(drugState), "", true];
 };
 
-// A new dose replaces the previous Contraband-owned physical/sway effect before capturing a new baseline.
-private _previousCoefficients = _unit getVariable [QGVAR(drugCoefficients), []];
-private _aceFatigue = missionNamespace getVariable ["ace_advanced_fatigue_enabled", false];
-if (count _previousCoefficients == 4) then {
-    if (
-        _previousCoefficients # COEFFICIENT_APPLIED_AIM_INDEX >= 0
-        && {getCustomAimCoef _unit == _previousCoefficients # COEFFICIENT_APPLIED_AIM_INDEX}
-    ) then {
-        _unit setCustomAimCoef (_previousCoefficients # COEFFICIENT_BASE_AIM_INDEX);
-    };
-    if (
-        !_aceFatigue
-        && {_previousCoefficients # COEFFICIENT_APPLIED_ANIM_INDEX >= 0}
-        && {getAnimSpeedCoef _unit == _previousCoefficients # COEFFICIENT_APPLIED_ANIM_INDEX}
-    ) then {
-        _unit setAnimSpeedCoef (_previousCoefficients # COEFFICIENT_BASE_ANIM_INDEX);
-    };
-};
-_unit setVariable [QGVAR(swayMultiplier), 1];
-_unit setVariable [QGVAR(afDutyFactor), 1];
-_unit setVariable [QGVAR(drugCoefficients), nil];
+if (_authorizedAt < 0 || {serverTime >= _authorizedAt + (_commodity get "effectDuration") + (_commodity getOrDefault ["crashDuration", 0])}) exitWith {};
+_unit setVariable [QGVAR(lastDrugAuthorization), _authorization];
+
+// Restore the previous owned values before invalidating its scheduled ticks.
+private _previousContext = _unit getVariable [QGVAR(drugContext), createHashMap];
+if (count _previousContext > 0) then {[_previousContext] call FUNC(restoreDrugEffect)};
 
 private _token = (_unit getVariable [QGVAR(drugToken), 0]) + 1;
 _unit setVariable [QGVAR(drugToken), _token];
@@ -82,4 +73,4 @@ if (_useMessage != "") then {
     systemChat _useMessage;
 };
 
-[_unit, _token, _commodityId, _commodity, _profile] call FUNC(applyDrugEffect);
+[_unit, _token, _commodityId, _commodity, _profile, _authorizedAt] call FUNC(applyDrugEffect);

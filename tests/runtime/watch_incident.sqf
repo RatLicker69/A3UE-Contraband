@@ -1,16 +1,18 @@
 // Server-only, non-destructive lifecycle watcher. Start before provoking a network incident.
 if (!isServer) exitWith {diag_log "[ctb][TEST] FAIL watch_incident must run on the server"};
+// Polling can miss same-frame transitions; accept only their forward transitive closure.
 private _allowed = createHashMapFromArray [
-    ["", ["GENERATING"]],
-    ["GENERATING", ["ACTIVE", "CLEANUP"]],
-    ["ACTIVE", ["SUCCEEDED", "CLEANUP"]],
-    ["SUCCEEDED", ["CLEANUP"]],
+    ["", ["GENERATING", "ACTIVE", "SUCCEEDED", "CLEANUP"]],
+    ["GENERATING", ["ACTIVE", "SUCCEEDED", "CLEANUP", ""]],
+    ["ACTIVE", ["SUCCEEDED", "CLEANUP", ""]],
+    ["SUCCEEDED", ["CLEANUP", ""]],
     ["CLEANUP", [""]]
 ];
+private _complete = false;
 private _previous = "";
 private _id = "";
 private _deadline = diag_tickTime + 7200;
-while {diag_tickTime < _deadline} do {
+while {!_complete && {diag_tickTime < _deadline}} do {
     private _incident = localNamespace getVariable ["ctb_incident", createHashMap];
     private _status = if (count _incident == 0) then {""} else {_incident getOrDefault ["status", ""]};
     if (_id == "" && {count _incident > 0}) then {_id = _incident getOrDefault ["id", ""]};
@@ -32,8 +34,9 @@ while {diag_tickTime < _deadline} do {
             )];
         };
         _previous = _status;
-        if (_status == "" && {_id != ""}) exitWith {};
+        if (_status == "" && _id != "") then {_complete = true};
     };
     sleep 0.25;
 };
 if (_id == "") then {diag_log "[ctb][TEST] FAIL incident watcher saw no incident"};
+if (!_complete && {diag_tickTime >= _deadline}) then {diag_log "[ctb][TEST] FAIL lifecycle watcher timed out"};

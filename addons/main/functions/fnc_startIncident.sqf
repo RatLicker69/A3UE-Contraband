@@ -23,8 +23,10 @@
 
 if (!isServer || {isRemoteExecuted}) exitWith {};
 params [["_candidate", [], [[]]]];
-if (count _candidate != 3 || {!isNil {localNamespace getVariable QGVAR(incident)}}) exitWith {};
+if (count _candidate != 3 || {!isNil {localNamespace getVariable QGVAR(incident)}} || {!isNil {localNamespace getVariable QGVAR(contract)}} || {QUOTE(PREFIX) in A3A_activeTasks}) exitWith {};
 _candidate params ["_marker", "_roleIndex", "_locationName"];
+if (!(([_marker] call FUNC(locationState)) # 0) || {!(_roleIndex in [NETWORK_SUPPLIER_PROGRESS_INDEX, NETWORK_DISTRIBUTOR_PROGRESS_INDEX])} || {isNull petros || {!alive petros} || {leader group petros != petros}}) exitWith {};
+localNamespace setVariable [QGVAR(offerBoard), nil];
 
 private _config = ["", "incidents"] call FUNC(config);
 private _order = ["", "order"] call FUNC(config);
@@ -39,7 +41,7 @@ private _incident = createHashMapFromArray [
     ["id", _id], ["status", INCIDENT_STATUS_GENERATING], ["marker", _marker],
     ["locationName", _locationName], ["roleIndex", _roleIndex],
     ["commodityId", _commodityId], ["commodityName", _commodity get "displayName"],
-    ["commodityIndex", _commodityIndex], ["deadline", serverTime + (_config get "deadline")]
+    ["recoveryContact", petros], ["commodityIndex", _commodityIndex], ["deadline", serverTime + (_config get "deadline")]
 ];
 localNamespace setVariable [QGVAR(incident), _incident];
 [_id, QUOTE(PREFIX), "CREATED"] call A3A_fnc_taskUpdate;
@@ -60,6 +62,7 @@ if (_position isEqualTo [0, 0, 0] || {surfaceIsWater _position}) exitWith {"stas
 private _crate = createVehicle ["CargoNet_01_box_F", _position, [], 0, "NONE"];
 if (isNull _crate) exitWith {"stash creation failed" call _fail};
 [_crate, _incident, QGVAR(incident)] call FUNC(prepareCargo);
+_incident set ["pickupPosition", getPosWorld _crate];
 
 private _taskCreated = [
     [teamPlayer, civilian], _id,

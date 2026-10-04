@@ -11,23 +11,29 @@ private _check = {
 {
     [format ["function %1 exists", _x], !(isNil _x)] call _check;
 } forEach [
-    "ctb_fnc_actions",
     "ctb_fnc_acceptOffer",
+    "ctb_fnc_actions",
     "ctb_fnc_applyDrugEffect",
+    "ctb_fnc_authorizeDrug",
     "ctb_fnc_buildConfig",
+    "ctb_fnc_cargoReady",
     "ctb_fnc_cleanup",
     "ctb_fnc_cleanupCargo",
     "ctb_fnc_config",
     "ctb_fnc_decayHeat",
-    "ctb_fnc_findShipmentRoute",
     "ctb_fnc_finalizeIncident",
+    "ctb_fnc_findShipmentRoute",
     "ctb_fnc_generateOffers",
+    "ctb_fnc_handleRequest",
     "ctb_fnc_handleTradeRequest",
     "ctb_fnc_init",
+    "ctb_fnc_initClient",
+    "ctb_fnc_initServer",
     "ctb_fnc_locationState",
+    "ctb_fnc_logisticsWorker",
     "ctb_fnc_missionMenu",
-    "ctb_fnc_monitorShipment",
     "ctb_fnc_monitorIncident",
+    "ctb_fnc_monitorShipment",
     "ctb_fnc_networkLevel",
     "ctb_fnc_networkMaintenance",
     "ctb_fnc_networkStatus",
@@ -35,11 +41,15 @@ private _check = {
     "ctb_fnc_processDrugEffect",
     "ctb_fnc_recoverMarket",
     "ctb_fnc_request",
+    "ctb_fnc_restoreDrugEffect",
     "ctb_fnc_shipment",
+    "ctb_fnc_shipmentFailure",
     "ctb_fnc_startIncident",
     "ctb_fnc_storeInit",
+    "ctb_fnc_storeTransaction",
     "ctb_fnc_syncStock",
     "ctb_fnc_useDrug",
+    "ctb_fnc_validateEscrow",
     "ctb_fnc_validateNetworkState"
 ];
 
@@ -55,24 +65,28 @@ private _useCfg = configFile >> "CfgRemoteExec" >> "Functions" >> "ctb_fnc_useDr
     getNumber (_actionsCfg >> "allowedTargets") == 0 && {getNumber (_actionsCfg >> "jip") == 1}
 ] call _check;
 [
-    "use effect remoteExec client-only/non-JIP",
-    getNumber (_useCfg >> "allowedTargets") == 1 && {getNumber (_useCfg >> "jip") == 0}
+    "use effect remoteExec supports clients/listen host, non-JIP",
+    getNumber (_useCfg >> "allowedTargets") == 0 && {getNumber (_useCfg >> "jip") == 0}
 ] call _check;
 
 // Check packaged wiring without consuming an item or starting an effect.
-private _initSource = preprocessFileLineNumbers "\x\ctb\addons\main\functions\fnc_init.sqf";
+private _initSource = preprocessFileLineNumbers "\x\ctb\addons\main\functions\fnc_initClient.sqf";
 private _useSource = preprocessFileLineNumbers "\x\ctb\addons\main\functions\fnc_useDrug.sqf";
-private _requestSource = preprocessFileLineNumbers "\x\ctb\addons\main\functions\fnc_request.sqf";
+private _requestSource = preprocessFileLineNumbers "\x\ctb\addons\main\functions\fnc_handleRequest.sqf";
 _initSource = (toLower _initSource splitString toString [9, 10, 13, 32]) joinString "";
 _useSource = (toLower _useSource splitString toString [9, 10, 13, 32]) joinString "";
 _requestSource = (toLower _requestSource splitString toString [9, 10, 13, 32]) joinString "";
+private _authorizeSource = preprocessFileLineNumbers "\x\ctb\addons\main\functions\fnc_authorizeDrug.sqf";
+_authorizeSource = (toLower _authorizeSource splitString toString [9, 10, 13, 32]) joinString "";
+private _serverInitSource = preprocessFileLineNumbers "\x\ctb\addons\main\functions\fnc_initServer.sqf";
+_serverInitSource = (toLower _serverInitSource splitString toString [9, 10, 13, 32]) joinString "";
 [
     "success callback sends commodity and empty message to requesting client",
-    _requestSource find '[_id,""]remoteexeccall["ctb_fnc_usedrug",_sender]' != -1
+    _authorizeSource find '[_id,"",_player,_token,servertime]remoteexeccall["ctb_fnc_usedrug",_sender]' != -1
 ] call _check;
 [
     "rejection callback sends empty commodity and message to requesting client",
-    _requestSource find '["",_this]remoteexeccall["ctb_fnc_usedrug",_sender]' != -1
+    _requestSource find '["",_this,_player,-1,-1]remoteexeccall["ctb_fnc_usedrug",_sender]' != -1
 ] call _check;
 [
     "ACE use sends player and commodity directly to server request",
@@ -123,8 +137,8 @@ private _incidentConfig = ["", "incidents"] call ctb_fnc_config;
 private _modifiers = ["", "modifiers"] call ctb_fnc_config;
 [
     "legacy two-field state migrates in memory with zero heat",
-    _initSource find "count_statein[2,3]" != -1
-    && {_initSource find "if(count_state==2)then{_statepushback0;};" != -1}
+    _serverInitSource find "count_statein[2,3]" != -1
+    && {_serverInitSource find "if(count_state==2)then{_statepushback0;};" != -1}
 ] call _check;
 [
     "trafficking channels, archetypes, and major deals are configured",
@@ -218,7 +232,7 @@ private _crashChat = _processSource find "systemchat";
         '_contextset["phase","crash"];'
         + 'private_crashmessage=_commoditygetordefault["crashmessage",""];'
         + 'if(_crashmessage!="")then{systemchat_crashmessage;};'
-        + '_contextset["endtime",time+_crashduration];'
+        + '_contextset["endtime",(_contextget"endtime")+_crashduration];'
     ) != -1
     && {_crashChat != -1 && {(_processSource select [_crashChat + 1]) find "systemchat" == -1}}
     && {_processSource find "remoteexec" == -1}
@@ -289,7 +303,7 @@ if (isServer && {missionNamespace getVariable ["serverInitDone", false]}) then {
     if (_stockValid) then {
         {
             private _commodity = _commodities get (_order # _forEachIndex);
-            if (!(_x isEqualType 0) || {_x < 0} || {_x > _commodity get "networkStockMax"}) exitWith {
+            if (!(_x isEqualType 0) || {_x < 0 || {_x > _commodity get "networkStockMax"}}) exitWith {
                 _stockValid = false;
             };
         } forEach _stock;
@@ -298,15 +312,7 @@ if (isServer && {missionNamespace getVariable ["serverInitDone", false]}) then {
     private _escrow = localNamespace getVariable ["ctb_escrow", []];
     [
         "server escrow is empty or a valid contract/cost pair",
-        _escrow isEqualType [] && {
-            _escrow isEqualTo [] || {
-                count _escrow == 2
-                && {_escrow # 0 isEqualType ""}
-                && {_escrow # 0 find "ctb_" == 0}
-                && {_escrow # 1 isEqualType 0}
-                && {_escrow # 1 > 0}
-            }
-        }
+        [_escrow] call ctb_fnc_validateEscrow
     ] call _check;
     private _board = localNamespace getVariable ["ctb_offerBoard", createHashMap];
     if (count _board > 0) then {

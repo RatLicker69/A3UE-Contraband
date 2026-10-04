@@ -11,7 +11,8 @@ class CfgRemoteExec {
         };
 
         class FUNC(useDrug) {
-            allowedTargets = REMOTE_TARGET_CLIENT;
+            // Listen-server players own units on owner 2; hasInterface and sender checks gate effects.
+            allowedTargets = REMOTE_TARGET_ANY;
             jip = 0;
         };
     };

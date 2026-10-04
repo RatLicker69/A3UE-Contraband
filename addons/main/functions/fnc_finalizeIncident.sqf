@@ -19,11 +19,25 @@
 
 if (!isServer || {isRemoteExecuted}) exitWith {};
 params [["_incident", createHashMap, [createHashMap]]];
+if !(_incident isEqualRef (localNamespace getVariable [QGVAR(incident), createHashMap])) exitWith {};
+if (canSuspend) exitWith {[FUNC(finalizeIncident), _this] call CBA_fnc_execNextFrame};
+if (savingServer || resourcesIsChanging) exitWith {
+    if (_incident getOrDefault ["status", ""] == CONTRACT_STATUS_ACTIVE) then {_incident set ["failurePending", true]};
+    if !(_incident getOrDefault ["cleanupQueued", false]) then {
+        _incident set ["cleanupQueued", true];
+        [{
+            params ["_incident"];
+            _incident set ["cleanupQueued", false];
+            [_incident] call FUNC(finalizeIncident);
+        }, [_incident], 1] call CBA_fnc_waitAndExecute;
+    };
+};
+
 private _id = _incident getOrDefault ["id", ""];
 private _status = "";
 isNil {
     private _current = localNamespace getVariable [QGVAR(incident), createHashMap];
-    if (_id == "" || {_id != _current getOrDefault ["id", ""]}) exitWith {};
+    if (_id == "" || {!(_incident isEqualRef _current)} || {_id != _current getOrDefault ["id", ""]}) exitWith {};
     if (_current getOrDefault ["status", ""] == INCIDENT_STATUS_CLEANUP) exitWith {};
     _status = _current getOrDefault ["status", ""];
     _current set ["status", INCIDENT_STATUS_CLEANUP];
@@ -42,6 +56,7 @@ if (_incident getOrDefault ["taskCreated", false]) then {
 private _saveRequired = false;
 private _config = ["", "incidents"] call FUNC(config);
 private _state = localNamespace getVariable [QGVAR(state), []];
+[false] call FUNC(syncStock);
 private _stock = localNamespace getVariable [QGVAR(stock), []];
 private _stockIndex = _incident getOrDefault ["commodityIndex", -1];
 if ((_succeeded || _activeFailure) && {count _state == STATE_FIELD_COUNT}) then {
@@ -94,11 +109,12 @@ private _message = if (_succeeded) then {LLSTRING(IncidentRecovered)} else {
 private _finish = {
     params ["_incident", "_id", "_status", "_result"];
     remoteExec ["", QGVAR(incidentAction)];
-    if (!isNull petros) then {[petros, "clear"] remoteExecCall [QFUNC(actions), 0]};
+    private _contact = _incident getOrDefault ["recoveryContact", objNull];
+    if (!isNull _contact) then {[_contact, "clear"] remoteExecCall [QFUNC(actions), 0]};
     if (_incident getOrDefault ["taskCreated", false]) then {
         [_id, QUOTE(PREFIX), [FAILED_TASK_DELETE_DELAY, 0] select (_result == "SUCCEEDED")] spawn A3A_fnc_taskDelete;
     } else {[_id, QUOTE(PREFIX), "DELETED"] call A3A_fnc_taskUpdate};
-    localNamespace setVariable [QGVAR(incident), nil];
+    if (_incident isEqualRef (localNamespace getVariable [QGVAR(incident), createHashMap])) then {localNamespace setVariable [QGVAR(incident), nil]};
     INFO_3("Incident cleanup completed incident=%1 priorStatus=%2 result=%3",_id,_status,_result);
 };
 [_incident, _finish, [_incident, _id, _status, _result]] call FUNC(cleanupCargo);

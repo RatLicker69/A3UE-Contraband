@@ -17,6 +17,17 @@
 
 if (!isServer || {isRemoteExecuted}) exitWith {};
 
+private _network = localNamespace getVariable [QGVAR(network), []];
+private _routes = localNamespace getVariable [QGVAR(routeExposure), []];
+private _clean = [_network, _routes] call FUNC(validateNetworkState);
+if (_clean isNotEqualTo [_network, _routes]) then {
+    localNamespace setVariable [QGVAR(network), _clean # 0];
+    localNamespace setVariable [QGVAR(routeExposure), _clean # 1];
+    [QGVAR(network), _clean # 0] call A3A_fnc_setStatVariable;
+    [QGVAR(routeExposure), _clean # 1] call A3A_fnc_setStatVariable;
+    [] call A3A_fnc_saveLoop;
+};
+
 private _routeConfig = ["", "routeExposure"] call FUNC(config);
 if (serverTime >= localNamespace getVariable [QGVAR(nextExposureDecay), 0]) then {
     private _routes = localNamespace getVariable [QGVAR(routeExposure), []];

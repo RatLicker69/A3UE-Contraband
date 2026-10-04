@@ -19,6 +19,8 @@
  * Public: No
  */
 
+if (!isServer || {isRemoteExecuted}) exitWith {};
+
 params [
     ["_player", objNull, [objNull]],
     ["_state", [], [[]]],
@@ -51,6 +53,7 @@ if (count _board == 0) then {
     private _reputation = _state # STATE_REPUTATION_INDEX;
     private _heat = _state # STATE_HEAT_INDEX;
     private _reputationRatio = _reputation / 100;
+    if ((_heatConfig get "maximum") <= 0 || {(_routeConfig get "maximum") <= 0} || {count _market != count _order} || {count _stock != count _order}) exitWith {};
     private _heatRatio = _heat / (_heatConfig get "maximum");
     private _wanted = round ((_offersConfig get "baseBoardSize") + (_offersConfig get "maximumReputationBoardBonus") * _reputationRatio - (_offersConfig get "maximumHeatBoardPenalty") * _heatRatio);
     _wanted = (_offersConfig get "minimumBoardSize") max (_wanted min (_offersConfig get "maximumBoardSize"));
@@ -73,8 +76,9 @@ if (count _board == 0) then {
         {
             private _modifier = _modifiers get _x;
             private _weight = (_modifier get format ["%1Weight", _tierId]) + _reputationRatio * (_modifier get "reputationWeight") + _heatRatio * (_modifier get "heatWeight");
-            _weightedModifiers append [_x, 0 max _weight];
+            if (finite _weight && _weight > 0) then {_weightedModifiers append [_x, _weight]};
         } forEach (_offersConfig get "modifierOrder");
+        if (_weightedModifiers isEqualTo []) then {continue};
         private _modifierId = selectRandomWeighted _weightedModifiers;
         private _modifier = _modifiers get _modifierId;
         private _offerId = format ["%1_offer_%2_%3_%4", QUOTE(PREFIX), floor (serverTime * 1000), _forEachIndex, floor random 1000000];
@@ -101,13 +105,14 @@ if (count _board == 0) then {
             if (_available && {_profileId in (_archetype getOrDefault ["preferredProfiles", []])}) then {_weight = _weight * 1.25};
             if (_x in ["bulk", "relay"] && _heat > 75) then {_weight = _weight * 0.75};
             if (_x == "dead_drop" && {_modifierId in ["quiet", "routine"]}) then {_weight = _weight * 1.5};
-            _weightedArchetypes append [_x, [0, _weight] select _available];
+            if (_available && {finite _weight && _weight > 0}) then {_weightedArchetypes append [_x, _weight]};
         } forEach ["direct", "bulk", "dead_drop", "relay"];
+        if (_weightedArchetypes isEqualTo []) then {continue};
         private _archetypeId = selectRandomWeighted _weightedArchetypes;
-        if (_archetypeId == "") then {_archetypeId = "direct"};
         private _archetype = _archetypes get _archetypeId;
         private _crateMinimum = _archetype get "crateMinimum";
         private _crateMaximum = (_archetype get "crateMaximum") min (count _cargoPositions);
+        if (_crateMinimum < 1 || {_crateMinimum != floor _crateMinimum} || _crateMaximum < _crateMinimum || {_crateMaximum != floor _crateMaximum}) then {continue};
         private _crateCount = _crateMinimum + floor random (_crateMaximum - _crateMinimum + 1);
         private _crateScale = 1 + ((_crateCount - _crateMinimum) * (_archetype getOrDefault ["additionalCrateScale", 0]));
         _cargoPositions = _cargoPositions select [0, _crateCount];
@@ -133,6 +138,7 @@ if (count _board == 0) then {
         private _demand = _market # _index;
         private _neutral = _marketConfig get "neutral";
         private _span = [_neutral - (_marketConfig get "minimum"), (_marketConfig get "maximum") - _neutral] select (_demand >= _neutral);
+        if (_span <= 0) then {continue};
         private _demandMultiplier = 1 + ((_demand - _neutral) / _span) * (_marketConfig get "maximumPayoutAdjustment");
         private _basePayout = round random [_commodity get "smugglingSellMin", ((_commodity get "smugglingSellMin") + (_commodity get "smugglingSellMax")) / 2, _commodity get "smugglingSellMax"];
         private _routePremium = (_baseRouteRisk / (_heatConfig get "maximum")) * (_heatConfig get "maximumRoutePremium");
@@ -166,6 +172,7 @@ if (count _board == 0) then {
         private _heatMultiplier = 2 min ((_modifier get "heatMultiplier") * (_archetype get "heatMultiplier") * _crateScale * (["heatMultiplier"] call _majorMultiplier));
         private _exposureMultiplier = 2 min ((_archetype get "exposureMultiplier") * _crateScale * (["exposureMultiplier"] call _majorMultiplier));
         private _reputationReward = round ((_tier get "repReward") * (["reputationMultiplier"] call _majorMultiplier));
+        if ([_cost, _payout, _duration, _stockReplenish, _finalRisk, _heatMultiplier, _exposureMultiplier, _reputationReward] findIf {!finite _x || _x < 0 || _x > 1e7} != -1 || _cost <= 0 || _payout < _cost || _duration <= 0) then {continue};
         _offers pushBack createHashMapFromArray [
             ["id", _offerId], ["commodityId", _commodityId], ["commodityName", _commodity get "displayName"],
             ["sourceProfile", _profileId], ["sourceProfileName", _profile get "name"], ["originCategory", _originCategory],

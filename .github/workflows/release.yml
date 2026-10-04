@@ -33,6 +33,9 @@ jobs:
       - name: Validate repository invariants
         run: python tools/validate_source.py
 
+      - name: Test validator rejection cases
+        run: python tools/test_validate_source.py
+
       - name: Setup HEMTT
         uses: arma-actions/hemtt@v1
         with:
@@ -55,6 +58,9 @@ jobs:
             exit 1
           }
           echo "MOD_VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: HEMTT pedantic check
+        run: hemtt check --pedantic
 
       - name: Build signed release
         run: hemtt release --no-archive

@@ -24,7 +24,7 @@ if (!hasInterface || {isRemoteExecuted} || {!isClass (missionConfigFile >> "A3A"
 params [["_display", displayNull, [displayNull]]];
 if (isNull _display || {!isNull (_display displayCtrl IDC_CONTRABAND)}) exitWith {};
 
-// ponytail: Antistasi private mission-menu API, verify against upstream when mission dialog changes
+// ponytail: A3UE v12.0.3 missionMenu has no public extension API. Replace when one exists; recheck if dialog inheritance/control names change
 // v12.0.3: missionMenu/Controls is flat; stock controls all have IDC -1.
 private _controls = allControls _display;
 private _lastRow = (_controls select {ctrlClassName _x == "suppButton"}) param [0, controlNull];

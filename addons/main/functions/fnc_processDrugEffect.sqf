@@ -15,6 +15,8 @@
  * Public: No
  */
 
+if (!hasInterface || {isRemoteExecuted}) exitWith {};
+
 #define ACE_AF_AE1_MAX_RESERVE 4000000
 #define ACE_AF_AE2_MAX_RESERVE 84000
 #define ACE_AF_AN_MAX_RESERVE 2300
@@ -39,7 +41,7 @@ private _baseAnim = _context get "baseAnim";
 private _applyAceStamina = {
     params ["_delta"];
 
-    // ponytail: relies on ACE private/internal state, replace when ACE exposes a supported per-unit reserve API
+    // ponytail: ACE 3.19.3 exposes no reserve writer; uses its private reserve globals. Replace when ACE exposes a supported per-unit reserve API
     private _fraction = _delta / 100;
     {
         _x params ["_name", "_maximum"];
@@ -52,44 +54,15 @@ private _applyAceStamina = {
     ];
 };
 
-private _restore = {
-    if (_aceSway) then {
-        _unit setVariable [QGVAR(swayMultiplier), 1];
-    } else {
-        private _appliedAim = _context getOrDefault ["appliedAim", -1];
-        if (_appliedAim >= 0 && {getCustomAimCoef _unit == _appliedAim}) then {
-            _unit setCustomAimCoef _baseAim;
-        };
-    };
-
-    if (_aceFatigue) then {
-        if (_aceFatigueDuty) then {
-            _unit setVariable [QGVAR(afDutyFactor), 1];
-        };
-    } else {
-        private _appliedAnim = _context getOrDefault ["appliedAnim", -1];
-        if (_appliedAnim >= 0 && {getAnimSpeedCoef _unit == _appliedAnim}) then {
-            _unit setAnimSpeedCoef _baseAnim;
-        };
-    };
-
-    private _basicPainContribution = _context getOrDefault ["basicPainContribution", 0];
-    if (_basicPainContribution > 0) then {
-        private _currentSuppress = _unit getVariable ["ace_medical_painSuppress", 0];
-        _unit setVariable ["ace_medical_painSuppress", 0 max (_currentSuppress - _basicPainContribution), true];
-        _context set ["basicPainContribution", 0];
-    };
-    _unit setVariable [QGVAR(drugCoefficients), nil];
-};
-
-if (!alive _unit) exitWith {
-    call _restore;
+if (!alive _unit || {_unit != player}) exitWith {
+    [_context] call FUNC(restoreDrugEffect);
+    _context set ["phase", DRUG_PHASE_COMPLETE];
     _unit setVariable [QGVAR(drugState), "", true];
 };
 
 if ((_context get "phase") == DRUG_STATE_ACTIVE) then {
     if (time >= (_context get "endTime")) then {
-        call _restore;
+        [_context] call FUNC(restoreDrugEffect);
 
         private _commodity = _context get "commodity";
         private _crashDuration = _commodity getOrDefault ["crashDuration", 0];
@@ -126,19 +99,28 @@ if ((_context get "phase") == DRUG_STATE_ACTIVE) then {
             if (_crashMessage != "") then {
                 systemChat _crashMessage;
             };
-            _context set ["endTime", time + _crashDuration];
+            _context set ["endTime", (_context get "endTime") + _crashDuration];
+            _unit setVariable [QGVAR(drugContext), _context];
             _context set ["tick", DRUG_CRASH_TICK];
             _context set ["staminaDelta", _commodity getOrDefault ["crashStaminaTick", 0]];
         };
     } else {
         private _basicPainSuppress = _context getOrDefault ["basicPainSuppress", 0];
+        if (missionNamespace getVariable ["ace_medical_treatment_advancedMedication", false]) then {
+            _basicPainSuppress = 0;
+            _context set ["basicPainSuppress", 0];
+            _context set ["basicPainContribution", 0];
+        };
         if (_basicPainSuppress > 0) then {
             private _currentSuppress = _unit getVariable ["ace_medical_painSuppress", 0];
-            private _previousContribution = _context getOrDefault ["basicPainContribution", 0];
+            private _previousContribution = if (_currentSuppress == _context getOrDefault ["basicPainApplied", -1]) then {
+                _context getOrDefault ["basicPainContribution", 0]
+            } else {0};
             private _otherSuppress = 0 max (_currentSuppress - _previousContribution);
             private _newContribution = _basicPainSuppress min (1 - (_otherSuppress min 1));
             _unit setVariable ["ace_medical_painSuppress", (_otherSuppress + _newContribution) min 1, true];
             _context set ["basicPainContribution", _newContribution];
+            _context set ["basicPainApplied", (_otherSuppress + _newContribution) min 1];
         };
     };
 };
@@ -146,14 +128,15 @@ if ((_context get "phase") == DRUG_STATE_ACTIVE) then {
 if ((_context get "phase") == DRUG_PHASE_COMPLETE) exitWith {};
 
 if ((_context get "phase") == DRUG_STATE_CRASH && {time >= (_context get "endTime")}) exitWith {
-    call _restore;
+    [_context] call FUNC(restoreDrugEffect);
+    _context set ["phase", DRUG_PHASE_COMPLETE];
     _unit setVariable [QGVAR(drugState), "", true];
 };
 
 private _staminaDelta = _context getOrDefault ["staminaDelta", 0];
 if (_staminaDelta != 0) then {
     if (_aceFatigue) then {
-        [_staminaDelta] call _applyAceStamina;
+        if (_unit == (missionNamespace getVariable ["ACE_player", objNull])) then {[_staminaDelta] call _applyAceStamina};
     } else {
         _unit setStamina ((getStamina _unit + _staminaDelta) max 0 min 100);
     };

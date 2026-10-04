@@ -18,6 +18,8 @@
  * Public: No
  */
 
+if (!isServer || {isRemoteExecuted}) exitWith {};
+
 params [
     ["_crate", objNull, [objNull]],
     ["_activity", createHashMap, [createHashMap]],
@@ -29,15 +31,12 @@ if (isNull _crate || _activityVariable == "" || _cargoIndex < 0) exitWith {};
 private _crates = _activity getOrDefault ["crates", []];
 private _crateKeys = _activity getOrDefault ["crateKeys", []];
 private _transports = _activity getOrDefault ["transports", []];
-private _massRemoved = _activity getOrDefault ["massRemoved", []];
 _crates set [_cargoIndex, _crate];
 _crateKeys set [_cargoIndex, (str _crate splitString ":") joinString ""];
 _transports set [_cargoIndex, objNull];
-_massRemoved set [_cargoIndex, false];
 _activity set ["crates", _crates];
 _activity set ["crateKeys", _crateKeys];
 _activity set ["transports", _transports];
-_activity set ["massRemoved", _massRemoved];
 if (_cargoIndex == 0) then {
     _activity set ["crate", _crate];
     _activity set ["crateKey", _crateKeys # 0];
@@ -64,13 +63,7 @@ _crate addEventHandler ["Deleted", {
         _transport = (vehicles select {(_x getVariable ["Cargo", []]) findIf {(_x # 0) == _crate} != -1}) param [0, objNull];
     };
     private _transports = _activity getOrDefault ["transports", []];
+    if (isNull _transport) then {_transport = _transports param [_cargoIndex, objNull]};
     _transports set [_cargoIndex, _transport];
     _activity set ["transports", _transports];
-    if (!isNull _transport && {!(_transport isKindOf "CAManBase")} && {(_transport getVariable ["Cargo", []]) findIf {(_x # 0) == _crate} != -1} && {!(_transport getVariable ["LoadingCargo", false])}) then {
-        private _baseMass = _transport getVariable ["default_mass", getMass _transport];
-        [_transport, ((getMass _transport) - getMass _crate) max _baseMass] remoteExecCall ["setMass", _transport];
-        private _massRemoved = _activity getOrDefault ["massRemoved", []];
-        _massRemoved set [_cargoIndex, true];
-        _activity set ["massRemoved", _massRemoved];
-    };
 }];

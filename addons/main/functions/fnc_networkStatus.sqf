@@ -16,6 +16,8 @@
  * Public: No
  */
 
+if (!isServer || {isRemoteExecuted}) exitWith {};
+
 params [
     ["_state", [], [[]]],
     ["_reply", {}, [{}]]

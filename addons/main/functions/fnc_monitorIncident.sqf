@@ -22,19 +22,19 @@ if (!isServer || {isRemoteExecuted}) exitWith {};
 params [["_incident", createHashMap, [createHashMap]]];
 private _id = _incident getOrDefault ["id", ""];
 private _current = localNamespace getVariable [QGVAR(incident), createHashMap];
-if (_id == "" || {_id != _current getOrDefault ["id", ""]}) exitWith {};
-if (_incident getOrDefault ["status", ""] != INCIDENT_STATUS_ACTIVE) exitWith {
+if (_id == "" || {!(_incident isEqualRef _current)} || {_id != _current getOrDefault ["id", ""]}) exitWith {};
+if (_incident getOrDefault ["status", ""] != INCIDENT_STATUS_ACTIVE || {_incident getOrDefault ["failurePending", false]}) exitWith {
     [_incident] call FUNC(finalizeIncident);
 };
 
 private _crate = _incident getOrDefault ["crate", objNull];
-if (isNull petros || {!alive petros} || {leader group petros != petros}) exitWith {
+if (isNull petros || {!alive petros} || {leader group petros != petros} || {petros != _incident getOrDefault ["recoveryContact", objNull]} || {!(([_incident get "marker"] call FUNC(locationState)) # 0)}) exitWith {
     _incident set ["technicalFailure", true];
     _incident set ["failureReason", "safe destination unavailable"];
     [_incident] call FUNC(finalizeIncident);
 };
 if !(_incident getOrDefault ["taskAdvanced", false]) then {
-    if (!isNull attachedTo _crate || {!isNull _crate && {_crate distance2D markerPos (_incident get "marker") > PICKUP_ADVANCE_DISTANCE}}) then {
+    if (!isNull attachedTo _crate || {!isNull _crate && {_crate distance2D (_incident get "pickupPosition") > PICKUP_ADVANCE_DISTANCE}}) then {
         [_id, [petros, true]] call BIS_fnc_taskSetDestination;
         [_id, [LLSTRING(IncidentTaskDelivery), LLSTRING(IncidentTaskTitle), LLSTRING(SafeHouse)]] call BIS_fnc_taskSetDescription;
         _incident set ["taskAdvanced", true];

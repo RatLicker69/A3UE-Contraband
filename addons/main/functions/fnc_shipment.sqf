@@ -22,7 +22,7 @@ params [["_contract", createHashMap, [createHashMap]]];
 
 private _id = _contract getOrDefault ["id", ""];
 private _current = localNamespace getVariable [QGVAR(contract), createHashMap];
-if (_id == "" || {_id != _current getOrDefault ["id", ""]} || {_contract getOrDefault ["status", ""] != CONTRACT_STATUS_GENERATING}) exitWith {
+if (_id == "" || {!(_contract isEqualRef _current)} || {_id != _current getOrDefault ["id", ""]} || {_contract getOrDefault ["status", ""] != CONTRACT_STATUS_GENERATING}) exitWith {
     INFO_1("Generation ignored stale contract=%1",_id);
 };
 private _fail = {
@@ -45,6 +45,10 @@ if (
     || {_cargoPositions findIf {!(_x isEqualType []) || {count _x < 2} || {surfaceIsWater _x}} != -1}
     || {_archetype == "relay" && {count _relayPosition < 2}}
 ) exitWith {"stored shipment structure unavailable" call _fail};
+
+if ([_contract getOrDefault ["originId", ""], _contract getOrDefault ["destinationId", ""], _contract getOrDefault ["relayId", ""]] findIf {
+    _x != "" && {!(([_x] call FUNC(locationState)) # 0)}
+} != -1) exitWith {"stored endpoint unavailable" call _fail};
 
 private _contactClass = A3A_faction_civ getOrDefault ["unitMan", ""];
 if !(_contactClass isEqualType "" && _contactClass != "") exitWith {"civilian contact class unavailable" call _fail};
@@ -80,6 +84,7 @@ private _crates = [];
     if (isNull _crate) exitWith {};
     _crate setVariable [QGVAR(cargoId), format ["%1_%2", _id, _forEachIndex], true];
     _crates pushBack _crate;
+    _contract set ["crates", +_crates];
     [_crate, _contract, QGVAR(contract), _forEachIndex] call FUNC(prepareCargo);
     [_crate] call A3A_Logistics_fnc_addLoadAction;
     [_crate, "crate"] remoteExecCall [QFUNC(actions), 0, _crate];
@@ -87,6 +92,7 @@ private _crates = [];
 if (count _crates != _crateCount) exitWith {"shipment cargo creation failed" call _fail};
 _contract set ["crates", _crates];
 _contract set ["crate", _crates # 0];
+_contract set ["cargoPositions", _crates apply {getPosWorld _x}];
 INFO_3("Cargo created contract=%1 archetype=%2 crates=%3",_id,_archetype,_crateCount);
 
 private _duration = _contract getOrDefault ["duration", 0];
@@ -113,7 +119,6 @@ if !(_taskCreated isEqualType "" && _taskCreated != "") exitWith {"task creation
 
 [_buyer, "buyer", _id] remoteExecCall [QFUNC(actions), 0, _buyer];
 if (_archetype == "relay") then {[_relayContact, "relay", _id] remoteExecCall [QFUNC(actions), 0, _relayContact]};
-isNil {_contract set ["status", CONTRACT_STATUS_ACTIVE]};
-_contract set ["stage", "PICKUP"];
+isNil {_contract set ["stage", "PICKUP"]; _contract set ["status", CONTRACT_STATUS_ACTIVE]};
 INFO_2("Contract ACTIVE contract=%1 deadline=%2",_id,_contract get "deadline");
 [FUNC(monitorShipment), [_contract], MONITOR_DELAY] call CBA_fnc_waitAndExecute;

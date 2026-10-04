@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -354,7 +355,43 @@ check(read(ADDON / "$PBOPREFIX$").strip() == r"x\ctb\addons\main", "Contraband P
 check((ROOT / "tests/runtime/smoke.sqf").is_file(), "missing runtime smoke test")
 check((ROOT / "tests/runtime/watch_contract.sqf").is_file(), "missing shipment lifecycle watcher")
 
+# Resolve first-party function/localization references without interpreting SQF.
+function_names = {path.stem.removeprefix("fnc_") for path in function_files}
+try:
+    string_ids = {key.attrib.get("ID", "").lower() for key in ET.parse(ADDON / "stringtable.xml").getroot().iter("Key")}
+except (OSError, ET.ParseError):
+    string_ids = set()  # The format pass above already records the malformed source.
+for path in function_files + sorted(ADDON.glob("Cfg*.hpp")):
+    source = read(path)
+    for name in re.findall(r"\bQ?FUNC\((\w+)\)", source):
+        check(name in function_names, f"unresolved function {name}: {path.name}")
+    for name in re.findall(r"\b(?:LLSTRING|LSTRING|CSTRING)\((\w+)\)", source):
+        check(f"str_ctb_main_{name}".lower() in string_ids, f"unresolved localized string {name}: {path.name}")
+
 contraband_config = read(ADDON / "CfgContraband.hpp")
+check(all(math.isfinite(float(value)) for value in re.findall(
+    r"=\s*(-?\d+(?:\.\d+)?)\s*;", contraband_config
+)), "Contraband numeric configuration must be finite")
+
+# Only these three entry points are published. Runtime guards are still necessary because
+# A3UE's mission CfgRemoteExec uses mode=2; a registration list is not an authority boundary.
+remote_source = read(ADDON / "CfgRemoteExec.hpp")
+remote_entries = re.findall(r"class FUNC\((\w+)\)\s*\{([^}]+)\}", remote_source)
+expected_remote = {"request": ("SERVER", "0"), "actions": ("ANY", "1"), "useDrug": ("ANY", "0")}
+check({name for name, _ in remote_entries} == set(expected_remote), "unexpected Contraband remote entry points")
+for name, body in remote_entries:
+    if name in expected_remote:
+        target, jip = expected_remote[name]
+        check(re.search(rf"allowedTargets\s*=\s*REMOTE_TARGET_{target}\s*;", body) is not None
+              and re.search(rf"jip\s*=\s*{jip}\s*;", body) is not None,
+              f"{name} remote target/JIP policy is invalid")
+for path in function_files:
+    body = read(path).split("*/", 1)[-1]
+    mutates_campaign = re.search(r"(?:call\s+(?:A3A_fnc_(?:resourcesFIA|setStatVariable|addMoneyPlayer)|jn_fnc_arsenal_addItem)|localNamespace setVariable \[QGVAR\((?:contract|incident)\))", body)
+    if mutates_campaign:
+        check(re.search(r"if\s*\(\s*!isServer\s*\|\|\s*\{isRemoteExecuted\}", body) is not None,
+              f"campaign mutation lacks local-server guard: {path.name}")
+
 heat = config_numbers(cpp_class_body(contraband_config, "Heat"))
 required_heat = {
     "maximum", "successSmall", "successStandard", "successLarge",
@@ -520,6 +557,17 @@ for label, ids in (("tier", tier_ids), ("effect", effect_ids), ("modifier", modi
 
 check(set(channel_ids) == {"local", "diverted", "synthetic", "imported"}, "initial channel profile set is invalid")
 check(set(archetype_ids) == {"direct", "bulk", "dead_drop", "relay"}, "initial archetype set is invalid")
+for effect_id in effect_ids:
+    values = config_numbers(cpp_class_body(effects_body, effect_id))
+    required = {"aimCoef", "animSpeedCoef", "staminaTick", "tick"}
+    check(required <= values.keys(), f"{effect_id} has incomplete effect config")
+    if required <= values.keys():
+        check(all(math.isfinite(value) for value in values.values()), f"{effect_id} effect values must be finite")
+        check(0 < values["aimCoef"] <= 10 and 0 < values["animSpeedCoef"] <= 10,
+              f"{effect_id} effect coefficients must be positive and bounded")
+        check(0 < values["tick"] <= 300 and -100 <= values["staminaTick"] <= 100,
+              f"{effect_id} effect tick/stamina values are invalid")
+
 location_categories = {"city", "control", "outpost", "factory", "resource", "seaport", "milbase", "airport", "administration"}
 for channel_id in channel_ids:
     channel = cpp_class_body(channels_body, channel_id)
@@ -559,7 +607,7 @@ for archetype_id in archetype_ids:
           f"{archetype_id} references an invalid preferred profile")
 relay_values = config_numbers(cpp_class_body(archetypes_body, "relay"))
 check(relay_values.get("minimumRelayLevel") in (2, 3), "Relay maturity threshold must be Established or Entrenched")
-check(1 <= relay_values.get("maximumDetourMultiplier", 0) <= 2, "Relay detour bound is invalid")
+check(1 < relay_values.get("maximumDetourMultiplier", 0) <= 2, "Relay detour bound is invalid")
 bulk_values = config_numbers(cpp_class_body(archetypes_body, "bulk"))
 check(0 < bulk_values.get("additionalCrateScale", 0) <= 0.5, "Bulk additional-crate scale is invalid")
 
@@ -620,6 +668,19 @@ for commodity_id in commodity_ids:
     check(tier in tier_ids, f"{commodity_id} references invalid shipment tier: {tier}")
     check(effect in effect_ids, f"{commodity_id} references invalid effect profile: {effect}")
     check(source_profile in channel_ids, f"{commodity_id} references invalid source profile: {source_profile}")
+    required_economy = {"personalPrice", "factionPackPrice", "effectDuration", "crashDuration", "reputationRequired"}
+    check(required_economy <= values.keys(), f"{commodity_id} has incomplete economy/effect config")
+    if required_economy <= values.keys():
+        check(all(math.isfinite(values[key]) and values[key].is_integer() for key in required_economy),
+              f"{commodity_id} economy/effect values must be finite integers")
+        check(0 < values["personalPrice"] <= values["factionPackPrice"] <= 1e7,
+              f"{commodity_id} personal/faction prices are invalid")
+        check(0 < values["effectDuration"] <= 86400 and 0 <= values["crashDuration"] <= 86400,
+              f"{commodity_id} effect durations are invalid")
+        check(0 <= values["reputationRequired"] <= 100, f"{commodity_id} reputation requirement is invalid")
+        item_class = config_text(commodity, "itemClass")
+        check(config_numbers(cpp_class_body(hals_config, item_class)).get("price") == values["personalPrice"],
+              f"{commodity_id} HALs price differs from authoritative personal price")
     payout_keys = {"smugglingBuyPrice", "smugglingSellMin", "smugglingSellMax"}
     check(payout_keys <= values.keys(), f"{commodity_id} has incomplete smuggling payout config")
     if payout_keys <= values.keys():
